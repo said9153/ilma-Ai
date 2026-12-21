@@ -1,0 +1,47 @@
+from finetune.config import DatasetSpec
+from finetune.data.sources import iter_examples, row_to_example
+
+
+def spec(fmt, fields=None, max_rows=None):
+    return DatasetSpec(name="s", hf_id="o/s", split="train", license="mit", format=fmt,
+                       fields=fields or {}, max_rows=max_rows)
+
+
+INSTR = spec("instruction", {"instruction": "q", "response": "a"})
+
+
+def test_instruction_row():
+    ex = row_to_example(INSTR, {"q": "Reverse a string in Go", "a": "```go\nfunc r() {}\n```"}, 7)
+    assert ex.id == "s:7" and ex.source == "s"
+    assert [m["role"] for m in ex.messages] == ["user", "assistant"]
+    assert ex.messages[0]["content"] == "Reverse a string in Go"
+
+
+def test_messages_row():
+    row = {"messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "hello"}]}
+    ex = row_to_example(spec("messages"), row, 0)
+    assert ex.answer() == "hello"
+
+
+def test_messages_bad_role_skipped():
+    row = {"messages": [{"role": "tool", "content": "x"}, {"role": "assistant", "content": "y"}]}
+    assert row_to_example(spec("messages"), row, 0) is None
+
+
+def test_commit_row_sets_language():
+    row = {"message": "Fix overflow", "old_contents": "fn a() {}", "new_contents": "fn b() {}", "lang": "Rust"}
+    ex = row_to_example(spec("commit"), row, 0)
+    assert ex.language == "Rust"
+    assert ex.answer().startswith("```Rust")
+    assert "Fix overflow" in ex.messages[0]["content"]
+
+
+def test_malformed_rows_return_none():
+    for row in ({"q": "x"}, {"q": "x", "a": None}, {"q": "x", "a": 42}, "not a dict"):
+        assert row_to_example(INSTR, row, 0) is None
+
+
+def test_max_rows_applied():
+    rows = [{"q": f"q{i}", "a": f"a{i}"} for i in range(10)]
+    s = spec("instruction", {"instruction": "q", "response": "a"}, max_rows=4)
+    assert len(list(iter_examples(s, lambda _: rows))) == 4
