@@ -1,0 +1,54 @@
+import textwrap
+
+import pytest
+
+from finetune.config import ConfigError, load_config
+
+BASE = """
+name: t
+base_model: Qwen/x
+work_dir: run
+system_prompt: hi
+datasets:
+  - {name: a, hf_id: o/a, split: train, license: mit, format: %s}
+eval_sets: []
+%s
+"""
+
+
+def write(tmp_path, fmt="instruction", extra=""):
+    p = tmp_path / "c.yaml"
+    p.write_text(textwrap.dedent(BASE % (fmt, extra)), encoding="utf-8")
+    return p
+
+
+def test_load_tiny_config():
+    cfg = load_config("finetune/configs/tiny.yaml")
+    assert cfg.name == "tiny"
+    assert len(cfg.datasets) >= 1
+    assert cfg.mix.cap_share == 0.5
+    assert cfg.work_dir.is_absolute()
+
+
+def test_defaults_applied(tmp_path):
+    cfg = load_config(write(tmp_path))
+    assert cfg.clean.minhash_threshold == 0.85
+    assert cfg.clean.contamination_ngram == 13
+    assert cfg.work_dir == (tmp_path / "run").resolve()
+
+
+def test_unknown_format_rejected(tmp_path):
+    with pytest.raises(ConfigError, match="format"):
+        load_config(write(tmp_path, fmt="csv"))
+
+
+def test_bad_share_rejected(tmp_path):
+    with pytest.raises(ConfigError, match="cap_share"):
+        load_config(write(tmp_path, extra="mix: {cap_share: 1.5}"))
+
+
+def test_missing_required_key(tmp_path):
+    p = tmp_path / "c.yaml"
+    p.write_text("name: t\nwork_dir: r\nsystem_prompt: s\ndatasets: []\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="base_model"):
+        load_config(p)

@@ -1,0 +1,5 @@
+pyyaml>=6
+datasketch>=1.6
+datasets>=2.19
+huggingface_hub>=0.23
+pytest>=8

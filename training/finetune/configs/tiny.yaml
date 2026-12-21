@@ -1,0 +1,18 @@
+# test-এর জন্য ছোট config: নকল ডেটা, ছোট সংখ্যা
+name: tiny
+base_model: tiny-random
+work_dir: ../../.tiny_run
+system_prompt: You are Ilma Spark in Ilma Code mode.
+datasets:
+  - name: fake
+    hf_id: fake/fake
+    split: train
+    license: mit
+    format: instruction
+    fields: {instruction: q, response: a}
+eval_sets: []
+mix:
+  cap_share: 0.5
+  min_examples: 3
+  max_repeat: 2
+  val_fraction: 0.2

@@ -3,3 +3,4 @@ checkpoints/
 # prepare_data.py দিয়ে কপি করা ডেটা
 data/stdlib/
 __pycache__/
+.tiny_run/

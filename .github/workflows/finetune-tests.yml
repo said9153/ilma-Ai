@@ -1,0 +1,18 @@
+# fine-tune pipeline-এর test: প্রতিটা push আর PR-এ চলে, GPU বা ইন্টারনেট ছাড়াই
+name: Fine-tune tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml datasketch pytest
+      - working-directory: training
+        run: python -m pytest -q
