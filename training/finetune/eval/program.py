@@ -68,6 +68,22 @@ def _cut_at_stop(text: str, stops: list[str]) -> str:
     return text[:min(hits)] if hits else text
 
 
+def _python_program(problem: BenchProblem, code: str) -> str:
+    prompt = problem.prompt
+    defines = problem.entry_point is None or re.search(rf"^\s*def\s+{re.escape(problem.entry_point)}\s*\(", code, re.M)
+    # prompt-এর docstring-ওয়ালা function নিজেই সম্পূর্ণ, পরে লেখা একই নামের function সেটাকে বদলে দেয়
+    return prompt.rstrip("\n") + ("\n\n\n" + code.strip("\n") if defines else "\n" + code.rstrip()) + "\n"
+
+
+def reference_program(problem: BenchProblem) -> str | None:
+    """benchmark-এর নিজের সমাধান দিয়ে প্রোগ্রাম (test ছাড়া); সমাধান না থাকলে None।"""
+    if not problem.reference:
+        return None
+    if problem.language == "python":
+        return _python_program(problem, problem.reference)
+    return problem.prompt.rstrip("\n") + "\n" + problem.reference.strip("\n") + "\n"
+
+
 def completion(problem: BenchProblem, response: str | None) -> str | None:
     """উত্তর থেকে test ছাড়া পুরো প্রোগ্রাম; কোড না থাকলে None।"""
     if not response:
@@ -77,9 +93,7 @@ def completion(problem: BenchProblem, response: str | None) -> str | None:
         return None
     prompt = problem.prompt
     if problem.language == "python":
-        defines = problem.entry_point is None or re.search(rf"^\s*def\s+{re.escape(problem.entry_point)}\s*\(", code, re.M)
-        # prompt-এর docstring-ওয়ালা function নিজেই সম্পূর্ণ, পরে লেখা একই নামের function সেটাকে বদলে দেয়
-        return prompt.rstrip("\n") + ("\n\n\n" + code.strip("\n") if defines else "\n" + code.rstrip()) + "\n"
+        return _python_program(problem, code)
 
     header = next((ln for ln in reversed(prompt.splitlines()) if ln.strip()), "")
     lines = code.splitlines()

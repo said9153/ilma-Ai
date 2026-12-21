@@ -19,6 +19,49 @@ def prompt_fits(tokenizer, conversation: list[dict], *, max_model_len: int, max_
     return len(ids) + max_tokens <= max_model_len
 
 
+def _chat_fitting(llm, tokenizer, conversations, params, lora, n: int, max_model_len: int,
+                  max_tokens: int) -> list[list[str | None]]:
+    # বেশি লম্বা prompt বাদ (উত্তর None, মানে "কাটা পড়েছে"), নইলে একটার জন্য পুরো chunk প্রতিবার আটকে যেত
+    fits = [prompt_fits(tokenizer, c, max_model_len=max_model_len, max_tokens=max_tokens) for c in conversations]
+    kept = [c for c, ok in zip(conversations, fits) if ok]
+    outputs = iter(llm.chat(kept, params, lora_request=lora) if kept else [])
+    results: list[list[str | None]] = []
+    for ok in fits:
+        if not ok:
+            results.append([None] * n)
+            continue
+        o = next(outputs)
+        results.append([None if c.finish_reason == "length" else c.text for c in o.outputs])
+    return results
+
+
+def vllm_multi(model: str, *, adapters: dict[str, Path | None], lora_rank: int, max_tokens: int,
+               tensor_parallel_size: int, max_model_len: int, gpu_memory_utilization: float,
+               seed: int) -> dict[str, ChatGenerate]:
+    """একটা base মডেল GPU-তে, প্রতিটা নামের জন্য আলাদা LoRA (None মানে base নিজে)। greedy, n=1 (pass@1)।"""
+    from vllm import LLM, SamplingParams
+
+    kwargs = {"enable_lora": True, "max_lora_rank": lora_rank} if any(adapters.values()) else {}
+    llm = LLM(model=model, tensor_parallel_size=tensor_parallel_size, max_model_len=max_model_len,
+              gpu_memory_utilization=gpu_memory_utilization, seed=seed, **kwargs)
+    tokenizer = llm.get_tokenizer()
+    requests = {}
+    if any(adapters.values()):
+        from vllm.lora.request import LoRARequest
+        for idx, (name, path) in enumerate(((k, v) for k, v in adapters.items() if v), start=1):
+            requests[name] = LoRARequest(f"ilma-{name}", idx, str(path))
+
+    def make(name: str) -> ChatGenerate:
+        lora = requests.get(name)
+
+        def generate(conversations: list[list[dict]], n: int) -> list[list[str | None]]:
+            params = SamplingParams(n=1, temperature=0, max_tokens=max_tokens, seed=seed)
+            return _chat_fitting(llm, tokenizer, conversations, params, lora, 1, max_model_len, max_tokens)
+        return generate
+
+    return {name: make(name) for name in adapters}
+
+
 def vllm_chat(model: str, *, adapter: Path | None, lora_rank: int, temperature: float, top_p: float,
               max_tokens: int, tensor_parallel_size: int, max_model_len: int, gpu_memory_utilization: float,
               seed: int) -> ChatGenerate:
@@ -38,18 +81,7 @@ def vllm_chat(model: str, *, adapter: Path | None, lora_rank: int, temperature: 
 
     def generate(conversations: list[list[dict]], n: int) -> list[list[str | None]]:
         params = SamplingParams(n=n, temperature=temperature, top_p=top_p, max_tokens=max_tokens, seed=seed)
-        # বেশি লম্বা prompt বাদ (উত্তর None, মানে "কাটা পড়েছে"), নইলে একটার জন্য পুরো chunk প্রতিবার আটকে যেত
-        fits = [prompt_fits(tokenizer, c, max_model_len=max_model_len, max_tokens=max_tokens) for c in conversations]
-        outputs = iter(llm.chat([c for c, ok in zip(conversations, fits) if ok], params, lora_request=lora)
-                       if any(fits) else [])
-        results = []
-        for ok in fits:
-            if not ok:
-                results.append([None] * n)
-                continue
-            o = next(outputs)
-            results.append([None if c.finish_reason == "length" else c.text for c in o.outputs])
-        return results
+        return _chat_fitting(llm, tokenizer, conversations, params, lora, n, max_model_len, max_tokens)
 
     return generate
 
