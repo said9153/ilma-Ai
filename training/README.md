@@ -15,11 +15,11 @@
 ০. Repo ডাউনলোড করুন:
 
 ```bash
-git clone https://github.com/gamexpchub-gif/codyzen.git
+git clone https://github.com/said9153/ilma-Ai.git
 ```
 
 ```bash
-cd codyzen/training
+cd ilma-Ai/training
 ```
 
 ১. PyTorch install করুন:

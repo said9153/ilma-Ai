@@ -65,11 +65,11 @@ curl -fsSL https://get.docker.com | sh
 ২. কোড নামান:
 
 ```bash
-git clone https://github.com/gamexpchub-gif/codyzen.git
+git clone https://github.com/said9153/ilma-Ai.git
 ```
 
 ```bash
-cd codyzen
+cd ilma-Ai
 ```
 
 ৩. সেটিং ফাইল বানান, তারপর `.env` খুলে নিজের ডোমেইন বসান:
