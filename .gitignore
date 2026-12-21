@@ -2,3 +2,10 @@
 .env
 __pycache__/
 *.pyc
+.env
+.env.*
+venv/
+.venv/
+__pycache__/
+node_modules/
+*.log
