@@ -136,3 +136,22 @@ def test_sample_cli_tiny(make_config, tiny_adapter, capsys):
 def test_sample_cli_without_adapter_exits_1(make_config, capsys):
     assert main(["sample", "--config", str(make_config("sample: {engine: hf}"))]) == 1
     assert "run the" in capsys.readouterr().err
+
+
+def test_dpo_cli_tiny(make_config, tiny_adapter, capsys):
+    pytest.importorskip("trl")
+    from finetune.config import load_config
+
+    from .test_pairs import make
+    path = make_config("dpo: {max_steps: 1, bf16: false, batch_size: 1, grad_accum: 1, max_length: 128, "
+                       "val_fraction: 0}")
+    make(load_config(path), {f"p{i}:python": [("good", "pass"), ("bad", "fail")] for i in range(2)})
+    assert main(["dpo", "--config", str(path)]) == 0
+    out = capsys.readouterr().out
+    assert "pairs_train" in out and "adapter:" in out
+
+
+def test_dpo_cli_without_sft_adapter_exits_1(make_config, capsys):
+    pytest.importorskip("trl")
+    assert main(["dpo", "--config", str(make_config())]) == 1
+    assert "run the sft stage first" in capsys.readouterr().err

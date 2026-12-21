@@ -27,7 +27,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m finetune", description="Ilma AI fine-tune pipeline")
     parser.add_argument("stage", choices=STAGES)
     parser.add_argument("--config", required=True, help="YAML config ফাইল")
-    parser.add_argument("--resume", action="store_true", help="sft: শেষ checkpoint থেকে আবার শুরু")
+    parser.add_argument("--resume", action="store_true", help="sft/dpo: শেষ checkpoint থেকে আবার শুরু")
     args = parser.parse_args(argv)
     _show_logs()
 
@@ -41,6 +41,8 @@ def main(argv: list[str] | None = None) -> int:
         return _problems(args.config)
     if args.stage == "sample":
         return _sample(args.config)
+    if args.stage == "dpo":
+        return _dpo(args.config, args.resume)
     if args.stage != "data":
         print(f"stage '{args.stage}' is not implemented yet", file=sys.stderr)
         return 2
@@ -105,6 +107,29 @@ def _sft(config: str, resume: bool) -> int:
     for key, value in vars(report).items():
         if key != "adapter":
             print(f"{key:>14}: {value}")
+    print(f"adapter: {report.adapter}")
+    return 0
+
+
+def _dpo(config: str, resume: bool) -> int:
+    from finetune.config import ConfigError, load_config
+    from finetune.data.pipeline import EmptyStageError
+
+    try:
+        from finetune.dpo.train import run_dpo
+        from finetune.sft.train import RunStateError
+        cfg = load_config(config)
+        report = run_dpo(cfg, resume=resume)
+    except ImportError as e:
+        print(f"error: training libraries missing: pip install -r finetune/requirements-train.txt ({e})",
+              file=sys.stderr)
+        return 1
+    except (ConfigError, EmptyStageError, RunStateError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    for key, value in vars(report).items():
+        if key != "adapter":
+            print(f"{key:>16}: {value}")
     print(f"adapter: {report.adapter}")
     return 0
 
