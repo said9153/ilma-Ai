@@ -99,3 +99,10 @@ def test_execute_missing_image_exits_1(make_config, write_rows, monkeypatch, cap
     assert main(["execute", "--config", str(make_config("sandbox: {backend: docker}"))]) == 1
     err = capsys.readouterr().err
     assert "docker.io/library/swift:6.0" in err and "docker pull" in err
+
+
+def test_problems_cli_without_docker_exits_1(make_config, monkeypatch, capsys):
+    from finetune.sandbox import backend
+    monkeypatch.setattr(backend, "docker_available", lambda: "no docker")
+    assert main(["problems", "--config", str(make_config("sandbox: {backend: docker}"))]) == 1
+    assert "docker is not available: no docker" in capsys.readouterr().err

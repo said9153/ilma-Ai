@@ -23,7 +23,7 @@ from finetune.data.schema import read_jsonl
 from finetune.sandbox.backend import Backend, DockerBackend, LocalBackend
 from finetune.sandbox.harness import assemble
 from finetune.sandbox.program import extract_code
-from finetune.sandbox.runners import image_ref, runner_for
+from finetune.sandbox.runners import runner_for
 
 log = logging.getLogger(__name__)
 
@@ -43,17 +43,12 @@ def make_backend(cfg: Config) -> Backend:
     return DockerBackend(cfg.sandbox)
 
 
-def images_needed(cfg: Config) -> list[str]:
-    """samples.jsonl-এ যেসব ভাষা আছে, তাদের Docker image (ফাইল না থাকলে খালি)।"""
+def languages_needed(cfg: Config) -> list[str]:
+    """samples.jsonl-এ যেসব ভাষা আছে (ফাইল না থাকলে খালি)।"""
     path = cfg.work_dir / "sample" / "samples.jsonl"
     if not path.exists():
         return []
-    images = set()
-    for row in read_jsonl(path):
-        runner = runner_for(row.get("language"))
-        if runner is not None:
-            images.add(image_ref(runner, cfg.sandbox.registry))
-    return sorted(images)
+    return sorted({str(row.get("language")) for row in read_jsonl(path) if runner_for(row.get("language"))})
 
 
 def _result_row(sample: dict, status: str, exit_code=None, seconds=0.0, stdout="", stderr="") -> dict:

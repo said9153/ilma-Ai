@@ -6,7 +6,7 @@ import argparse
 import logging
 import sys
 
-STAGES = ("data", "bangla", "sft", "sample", "execute", "dpo", "eval", "export")
+STAGES = ("data", "bangla", "sft", "problems", "sample", "execute", "dpo", "eval", "export")
 
 
 class _Stderr(logging.Handler):
@@ -37,6 +37,8 @@ def main(argv: list[str] | None = None) -> int:
         return _sft(args.config, args.resume)
     if args.stage == "execute":
         return _execute(args.config)
+    if args.stage == "problems":
+        return _problems(args.config)
     if args.stage != "data":
         print(f"stage '{args.stage}' is not implemented yet", file=sys.stderr)
         return 2
@@ -105,25 +107,77 @@ def _sft(config: str, resume: bool) -> int:
     return 0
 
 
+def _docker_ready(cfg, languages) -> bool:
+    """Docker চলছে আর দরকারি image নামানো আছে কি না; না থাকলে কারণ লিখে False।"""
+    from finetune.sandbox import backend
+    from finetune.sandbox.runners import image_ref, runner_for
+
+    if cfg.sandbox.backend != "docker":
+        return True
+    problem = backend.docker_available()
+    if problem:
+        print(f"error: docker is not available: {problem}", file=sys.stderr)
+        return False
+    refs = sorted({image_ref(r, cfg.sandbox.registry) for r in map(runner_for, languages) if r is not None})
+    missing = backend.missing_images(refs)
+    if missing:
+        print("error: these Docker images are not pulled yet: " + ", ".join(missing), file=sys.stderr)
+        print("pull them first, e.g.: " + " && ".join(f"docker pull {m}" for m in missing), file=sys.stderr)
+        return False
+    return True
+
+
+def _problems(config: str) -> int:
+    from finetune.config import ConfigError, load_config
+    from finetune.data.license import LicenseError
+    from finetune.data.pipeline import EmptyStageError
+    from finetune.data.sources import hf_fetch_license, hf_loader
+    from finetune.execute.stage import make_backend
+    from finetune.problems.stage import run_problems
+
+    try:
+        cfg = load_config(config)
+        pc = cfg.problems
+        if not _docker_ready(cfg, ["python", *pc.languages]):
+            return 1
+        backend = make_backend(cfg)
+        if pc.engine == "vllm":
+            from finetune.generate import vllm_chat
+            generate = vllm_chat(pc.model, adapter=None, lora_rank=8, temperature=0.2, top_p=0.95,
+                                 max_tokens=pc.max_tokens, tensor_parallel_size=pc.tensor_parallel_size,
+                                 max_model_len=pc.max_model_len, gpu_memory_utilization=pc.gpu_memory_utilization,
+                                 seed=pc.seed)
+        else:
+            from finetune.generate import hf_chat
+            generate = hf_chat(pc.model, adapter=None, temperature=0.2, top_p=0.95, max_tokens=pc.max_tokens,
+                               seed=pc.seed)
+        report = run_problems(cfg, hf_loader, hf_fetch_license, backend, generate)
+    except ImportError as e:
+        print(f"error: libraries missing (vllm needs a GPU machine): pip install -r finetune/requirements-train.txt ({e})",
+              file=sys.stderr)
+        return 1
+    except (ConfigError, LicenseError, EmptyStageError, RuntimeError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    if report.python:
+        print(f"{'python':>12}: {report.python.kept} kept of {report.python.loaded} loaded")
+    for lang, kept in report.translated.items():
+        rejected = sum(report.rejected.get(lang, {}).values())
+        print(f"{lang:>12}: {kept} kept, {rejected} rejected")
+    print(f"report: {cfg.work_dir / 'problems' / 'report.md'}")
+    return 0
+
+
 def _execute(config: str) -> int:
     from finetune.config import ConfigError, load_config
     from finetune.data.pipeline import EmptyStageError
     from finetune.execute import stage
     from finetune.execute.stage import STATUSES
-    from finetune.sandbox import backend
 
     try:
         cfg = load_config(config)
-        if cfg.sandbox.backend == "docker":
-            problem = backend.docker_available()
-            if problem:
-                print(f"error: docker is not available: {problem}", file=sys.stderr)
-                return 1
-            missing = backend.missing_images(stage.images_needed(cfg))
-            if missing:
-                print("error: these Docker images are not pulled yet: " + ", ".join(missing), file=sys.stderr)
-                print("pull them first, e.g.: " + " && ".join(f"docker pull {m}" for m in missing), file=sys.stderr)
-                return 1
+        if not _docker_ready(cfg, stage.languages_needed(cfg)):
+            return 1
         report = stage.run_execute(cfg, stage.make_backend(cfg))
     except (ConfigError, EmptyStageError, RuntimeError) as e:
         print(f"error: {e}", file=sys.stderr)

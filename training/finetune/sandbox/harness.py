@@ -65,3 +65,14 @@ def assemble(language: str, code: str, tests: str) -> dict[str, str]:
     if language == "dart":
         return {"solution.dart": code.strip() + "\n", "main.dart": "import 'solution.dart' hide main;\n\n" + tests.strip() + "\n"}
     raise KeyError(language)
+
+
+# মানুষের কাছে ভাষার নাম, আর কোড ব্লকে কোন tag লেখা হবে
+DISPLAY_NAMES = {"python": "Python", "javascript": "JavaScript", "typescript": "TypeScript", "java": "Java", "c": "C",
+                 "c++": "C++", "c#": "C#", "go": "Go", "rust": "Rust", "php": "PHP", "ruby": "Ruby", "shell": "Bash",
+                 "perl": "Perl", "r": "R", "julia": "Julia", "swift": "Swift", "dart": "Dart"}
+FENCE_TAGS = {"c++": "cpp", "c#": "csharp", "shell": "bash"}
+
+
+def fence_tag(language: str) -> str:
+    return FENCE_TAGS.get(language, language)
