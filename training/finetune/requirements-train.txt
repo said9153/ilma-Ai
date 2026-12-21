@@ -1,0 +1,11 @@
+# Training-এর জন্য (GPU মেশিনে):  pip install -r finetune/requirements-train.txt
+-r requirements.txt
+torch>=2.4
+transformers>=5.0
+trl>=1.20
+peft>=0.22
+accelerate>=1.0
+tokenizers>=0.20
+# শুধু GPU (Linux + CUDA) মেশিনে লাগে: QLoRA আর বাংলা লেখানোর জন্য
+bitsandbytes>=0.45; platform_system == "Linux"
+vllm>=0.8; platform_system == "Linux"
