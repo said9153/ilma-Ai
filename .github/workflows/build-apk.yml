@@ -1,9 +1,9 @@
-# GitHub নিজেই CodyZen-এর APK বানায়।
+# GitHub নিজেই Ilma AI-এর APK বানায়।
 # main-এ push করলে, অথবা Actions ট্যাব থেকে "Run workflow" চাপলে চলে।
-# APK পাবেন: Actions → সর্বশেষ run → Artifacts → codyzen-apk
+# APK পাবেন: Actions → সর্বশেষ run → Artifacts → ilma-ai-apk
 #
 # সার্ভারের ঠিকানা আগে থেকে বসাতে: Settings → Secrets and variables → Actions →
-# Variables → New variable:  CODYZEN_SERVER = https://আপনার-ডোমেইন
+# Variables → New variable:  ILMA_SERVER = https://আপনার-ডোমেইন
 
 name: Build APK
 
@@ -41,9 +41,9 @@ jobs:
       - run: flutter test
 
       - name: Build APK
-        run: flutter build apk --release --dart-define=CODYZEN_SERVER=${{ vars.CODYZEN_SERVER || 'http://10.0.2.2:8000' }}
+        run: flutter build apk --release --dart-define=ILMA_SERVER=${{ vars.ILMA_SERVER || vars.CODYZEN_SERVER || 'http://10.0.2.2:8000' }}
 
       - uses: actions/upload-artifact@v4
         with:
-          name: codyzen-apk
+          name: ilma-ai-apk
           path: app/build/app/outputs/flutter-apk/app-release.apk

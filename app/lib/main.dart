@@ -1,4 +1,4 @@
-// CodyZen AI — Android অ্যাপ
+// Ilma AI — Android অ্যাপ
 // নিচের ভাসমান বারে চারটা ট্যাব: Home, Projects, History, Settings।
 // Chat আর Code হোমের কার্ড থেকে আলাদা স্ক্রিনে খোলে।
 
@@ -20,11 +20,11 @@ Future<void> main() async {
   await store.init();
   final app = AppState(store);
   await app.init();
-  runApp(CodyZenApp(app: app));
+  runApp(IlmaApp(app: app));
 }
 
-class CodyZenApp extends StatelessWidget {
-  const CodyZenApp({super.key, required this.app});
+class IlmaApp extends StatelessWidget {
+  const IlmaApp({super.key, required this.app});
 
   final AppState app;
 
@@ -38,7 +38,7 @@ class CodyZenApp extends StatelessWidget {
           light ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
         );
         return MaterialApp(
-          title: 'CodyZen AI',
+          title: 'Ilma AI',
           debugShowCheckedModeBanner: false,
           navigatorKey: app.navigatorKey,
           theme: buildTheme(app.theme),
@@ -308,13 +308,13 @@ class AppDrawer extends StatelessWidget {
             ),
             item(
               Icons.chat_bubble_outline_rounded,
-              'CodyZen Chat',
+              'Ilma Chat',
               () => go(() => app.openChat('chat')),
               color: const Color(0xFFC084FC),
             ),
             item(
               Icons.code_rounded,
-              'CodyZen Code',
+              'Ilma Code',
               () => go(() => app.openChat('code')),
               color: const Color(0xFF60A5FA),
             ),

@@ -1,4 +1,4 @@
-# CodyZen AI — Android অ্যাপ
+# Ilma AI — Android অ্যাপ
 
 Flutter দিয়ে বানানো। APK বানানো আর install করার নিয়ম মূল `README.md`-এর "Android অ্যাপ (APK)" অংশে আছে।
 

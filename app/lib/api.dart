@@ -1,4 +1,4 @@
-// CodyZen সার্ভারের সাথে কথা বলা।
+// Ilma AI সার্ভারের সাথে কথা বলা।
 // সার্ভার উত্তর দেয় NDJSON আকারে — প্রতি লাইনে একটা JSON:
 //   {"delta": "উত্তরের টুকরো"}   {"done": true}   {"error": "কী সমস্যা"}
 
@@ -19,7 +19,7 @@ class ChatMessage {
   final String role; // "user" অথবা "assistant"
   String content;
   bool error;
-  String? model; // কোন CodyZen মডেল উত্তর দিয়েছে
+  String? model; // কোন Ilma AI মডেল উত্তর দিয়েছে
   final int ts; // কখন লেখা হয়েছে (milliseconds)
 
   Map<String, dynamic> toJson() => {
@@ -39,7 +39,7 @@ class ChatMessage {
   );
 }
 
-/// CodyZen মডেল পরিবারের একজন সদস্য (Spark / Flow / Summit)।
+/// Ilma AI মডেল পরিবারের একজন সদস্য (Spark / Flow / Summit)।
 class ModelInfo {
   ModelInfo({
     required this.id,
@@ -57,7 +57,7 @@ class ModelInfo {
   final String status; // ready / downloading / off / error
   final String detail;
 
-  String get shortName => name.replaceFirst('CodyZen ', '');
+  String get shortName => name.replaceFirst('Ilma AI ', '');
 
   factory ModelInfo.fromJson(Map<String, dynamic> j) => ModelInfo(
     id: j['id'] as String,
@@ -85,8 +85,8 @@ class HealthStatus {
   final String model;
 }
 
-class CodyZenApi {
-  CodyZenApi(this.baseUrl);
+class IlmaApi {
+  IlmaApi(this.baseUrl);
 
   final String baseUrl;
   http.Client? _client;
@@ -158,7 +158,7 @@ class CodyZenApi {
         } catch (_) {
           detail = 'সার্ভার সমস্যা (${res.statusCode})';
         }
-        throw CodyZenException(detail);
+        throw IlmaException(detail);
       }
 
       final lines = res.stream
@@ -167,17 +167,17 @@ class CodyZenApi {
       await for (final line in lines) {
         if (line.trim().isEmpty) continue;
         final ev = jsonDecode(line) as Map<String, dynamic>;
-        if (ev['error'] != null) throw CodyZenException(ev['error'].toString());
+        if (ev['error'] != null) throw IlmaException(ev['error'].toString());
         if (ev['model'] != null) onModel?.call(ev['model'] as String);
         if (ev['delta'] != null) yield ev['delta'] as String;
         if (ev['done'] == true) break;
       }
-    } on CodyZenException {
+    } on IlmaException {
       rethrow;
     } on http.ClientException catch (e) {
       // stop() চাপলে connection বন্ধ হয় — সেটা error না
       if (_client == null) return;
-      throw CodyZenException('সার্ভারে সংযোগ হচ্ছে না: ${e.message}');
+      throw IlmaException('সার্ভারে সংযোগ হচ্ছে না: ${e.message}');
     } finally {
       _client?.close();
       _client = null;
@@ -192,8 +192,8 @@ class CodyZenApi {
   }
 }
 
-class CodyZenException implements Exception {
-  CodyZenException(this.message);
+class IlmaException implements Exception {
+  IlmaException(this.message);
 
   final String message;
 

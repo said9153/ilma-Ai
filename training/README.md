@@ -1,4 +1,4 @@
-# CodyZen Training: Mini GPT
+# Ilma AI Training: Mini GPT
 
 নিজের হাতে, শূন্য থেকে বানানো coding + chat AI। কোনো বাইরের API নেই।
 
@@ -6,7 +6,7 @@
 
 | ফাইল | কাজ |
 |---|---|
-| `codyzen_mini_gpt.py` | শূন্য থেকে লেখা GPT মডেল: tokenizer, attention, transformer, training, generation। সব লাইনে বাংলায় ব্যাখ্যা |
+| `ilma_mini_gpt.py` | শূন্য থেকে লেখা GPT মডেল: tokenizer, attention, transformer, training, generation। সব লাইনে বাংলায় ব্যাখ্যা |
 | `prepare_data.py` | আপনার PC-র Python Standard Library থেকে আসল কোড `data/stdlib/`-এ কপি করে |
 | `data/sample_bangla.txt` | ছোট বাংলা প্রশ্ন-উত্তর নমুনা |
 
@@ -37,15 +37,15 @@ python prepare_data.py
 ৩. ট্রেন করুন:
 
 ```bash
-python codyzen_mini_gpt.py train
+python ilma_mini_gpt.py train
 ```
 
 দুর্বল PC হলে `--small` যোগ করুন, আর কম সময়ে দেখতে চাইলে `--iters 500`।
 
-৪. CodyZen-কে দিয়ে লেখান:
+৪. Ilma AI-কে দিয়ে লেখান:
 
 ```bash
-python codyzen_mini_gpt.py generate --prompt "def "
+python ilma_mini_gpt.py generate --prompt "def "
 ```
 
 ## কী আশা করবেন
@@ -60,7 +60,7 @@ CPU-তে ১৫০০ ধাপ (প্রায় ৬ মিনিট) ট�
 
 নিজে পরীক্ষা করে দেখুন:
 
-- `CodyZenConfig`-এ `n_layer`, `n_embd` বাড়ালে কী হয়
+- `IlmaConfig`-এ `n_layer`, `n_embd` বাড়ালে কী হয়
 - `data/` ফোল্ডারে নিজের কোড বা বাংলা লেখা রাখলে কী শেখে
 - `--temperature 0.3` বনাম `1.2` দিলে লেখা কীভাবে বদলায়
 
@@ -70,8 +70,8 @@ CPU-তে ১৫০০ ধাপ (প্রায় ৬ মিনিট) ট�
 - [ ] **ধাপ ২:** BPE tokenizer, যাতে শব্দের টুকরো দিয়ে কাজ হয়, অক্ষর দিয়ে না
 - [ ] **ধাপ ৩:** Open-source base model (Qwen2.5-Coder / DeepSeek-Coder) নিজের PC-তে চালানো
 - [ ] **ধাপ ৪:** কোড আর বহুভাষার ডেটা জোগাড় ও পরিষ্কার করা
-- [ ] **ধাপ ৫:** LoRA দিয়ে fine-tune করে CodyZen-এর পরিচয় তৈরি
-- [ ] **ধাপ ৬:** CodyZen Think, মানে reasoning আর RL (কোড চালিয়ে reward)
-- [ ] **ধাপ ৭:** CodyZen Memory, মানে RAG আর vector database
-- [ ] **ধাপ ৮:** CodyZen Fix, মানে কোড চালানো আর error ঠিক করার agent
-- [ ] **ধাপ ৯:** CodyZen Chat, মানে ওয়েব ইন্টারফেস
+- [ ] **ধাপ ৫:** LoRA দিয়ে fine-tune করে Ilma AI-এর পরিচয় তৈরি
+- [ ] **ধাপ ৬:** Ilma AI Think, মানে reasoning আর RL (কোড চালিয়ে reward)
+- [ ] **ধাপ ৭:** Ilma AI Memory, মানে RAG আর vector database
+- [ ] **ধাপ ৮:** Ilma AI Fix, মানে কোড চালানো আর error ঠিক করার agent
+- [ ] **ধাপ ৯:** Ilma Chat, মানে ওয়েব ইন্টারফেস

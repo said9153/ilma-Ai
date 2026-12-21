@@ -1,8 +1,8 @@
 """
-CodyZen AI — Mini GPT (শূন্য থেকে লেখা)
+Ilma AI — Mini GPT (শূন্য থেকে লেখা)
 ==========================================
 
-এটা CodyZen AI-এর প্রথম ধাপ: একটা ছোট GPT মডেল, যেটা পুরোপুরি
+এটা Ilma AI-এর প্রথম ধাপ: একটা ছোট GPT মডেল, যেটা পুরোপুরি
 নিজে লেখা। কোনো API নেই, কোনো pretrained মডেল নেই।
 
 এখান থেকে আপনি শিখবেন:
@@ -14,9 +14,9 @@ CodyZen AI — Mini GPT (শূন্য থেকে লেখা)
   6. Generation — মডেল কীভাবে নতুন লেখা তৈরি করে
 
 ব্যবহার:
-  python codyzen_mini_gpt.py train            # ট্রেন করো
-  python codyzen_mini_gpt.py generate         # লেখা তৈরি করো
-  python codyzen_mini_gpt.py generate --prompt "def "
+  python ilma_mini_gpt.py train            # ট্রেন করো
+  python ilma_mini_gpt.py generate         # লেখা তৈরি করো
+  python ilma_mini_gpt.py generate --prompt "def "
 
 ট্রেনিং ডেটা: data/ ফোল্ডারের সব .txt আর .py ফাইল।
 """
@@ -35,14 +35,14 @@ from torch.nn import functional as F
 # এই ফাইল যে ফোল্ডারে আছে, সব path সেখান থেকে হিসাব হবে
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
-CHECKPOINT_PATH = BASE_DIR / "checkpoints" / "codyzen_mini.pt"
+CHECKPOINT_PATH = BASE_DIR / "checkpoints" / "ilma_mini.pt"
 
 
 # ---------------------------------------------------------------------------
 # ১. সেটিংস (Config)
 # ---------------------------------------------------------------------------
 @dataclass
-class CodyZenConfig:
+class IlmaConfig:
     # --- মডেলের আকার ---
     block_size: int = 128   # মডেল একবারে কতগুলো অক্ষর মনে রাখতে পারে (context)
     n_embd: int = 128       # প্রতিটা অক্ষরের vector কত বড়
@@ -106,7 +106,7 @@ class CausalSelfAttention(nn.Module):
     পরের অক্ষর অনুমান করে।
     """
 
-    def __init__(self, cfg: CodyZenConfig):
+    def __init__(self, cfg: IlmaConfig):
         super().__init__()
         assert cfg.n_embd % cfg.n_head == 0, "n_embd অবশ্যই n_head দিয়ে ভাগ যেতে হবে"
         self.n_head = cfg.n_head
@@ -147,7 +147,7 @@ class CausalSelfAttention(nn.Module):
 # ৪. Feed-Forward — প্রতিটা অক্ষর নিজে নিজে "চিন্তা" করে
 # ---------------------------------------------------------------------------
 class FeedForward(nn.Module):
-    def __init__(self, cfg: CodyZenConfig):
+    def __init__(self, cfg: IlmaConfig):
         super().__init__()
         self.net = nn.Sequential(
             nn.Linear(cfg.n_embd, 4 * cfg.n_embd),  # বড় করা
@@ -174,7 +174,7 @@ class Block(nn.Module):
     LayerNorm সংখ্যাগুলোকে স্থির রাখে।
     """
 
-    def __init__(self, cfg: CodyZenConfig):
+    def __init__(self, cfg: IlmaConfig):
         super().__init__()
         self.ln1 = nn.LayerNorm(cfg.n_embd)
         self.attn = CausalSelfAttention(cfg)
@@ -188,10 +188,10 @@ class Block(nn.Module):
 
 
 # ---------------------------------------------------------------------------
-# ৬. পুরো CodyZen GPT মডেল
+# ৬. পুরো Ilma AI GPT মডেল
 # ---------------------------------------------------------------------------
-class CodyZenGPT(nn.Module):
-    def __init__(self, cfg: CodyZenConfig):
+class IlmaGPT(nn.Module):
+    def __init__(self, cfg: IlmaConfig):
         super().__init__()
         self.cfg = cfg
         # token embedding: প্রতিটা অক্ষরের জন্য একটা শেখা vector
@@ -314,11 +314,11 @@ def pick_device():
 def train(args):
     torch.manual_seed(1337)
     device = pick_device()
-    print(f"CodyZen AI ট্রেনিং শুরু — device: {device}")
+    print(f"Ilma AI ট্রেনিং শুরু — device: {device}")
 
     text = load_text()
     tok = CharTokenizer(text)
-    cfg = CodyZenConfig(vocab_size=tok.vocab_size)
+    cfg = IlmaConfig(vocab_size=tok.vocab_size)
     if args.iters:
         cfg.max_iters = args.iters
     if args.small:
@@ -335,7 +335,7 @@ def train(args):
 
     print(f"মোট অক্ষর: {len(data):,}  |  আলাদা অক্ষর (vocab): {tok.vocab_size}")
 
-    model = CodyZenGPT(cfg).to(device)
+    model = IlmaGPT(cfg).to(device)
     print(f"মডেলের parameter: {model.num_params():,}")
 
     # AdamW: সবচেয়ে জনপ্রিয় optimizer — প্রতিটা weight কতটা বদলাবে ঠিক করে
@@ -365,7 +365,7 @@ def train(args):
     }, CHECKPOINT_PATH)
     print(f"\nমডেল সেভ হয়েছে: {CHECKPOINT_PATH}")
 
-    print("\n--- CodyZen-এর প্রথম লেখা ---")
+    print("\n--- Ilma AI-এর প্রথম লেখা ---")
     print(sample(model, tok, device, prompt="def ", length=300))
 
 
@@ -382,19 +382,19 @@ def sample(model, tok, device, prompt, length, temperature=0.8, top_k=20):
 
 def generate(args):
     if not CHECKPOINT_PATH.exists():
-        raise SystemExit("আগে ট্রেন করুন:  python codyzen_mini_gpt.py train")
+        raise SystemExit("আগে ট্রেন করুন:  python ilma_mini_gpt.py train")
     device = pick_device()
     ckpt = torch.load(CHECKPOINT_PATH, map_location=device)
-    cfg = CodyZenConfig(**ckpt["config"])
+    cfg = IlmaConfig(**ckpt["config"])
     tok = CharTokenizer(ckpt["chars"])
-    model = CodyZenGPT(cfg).to(device)
+    model = IlmaGPT(cfg).to(device)
     model.load_state_dict(ckpt["model"])
     print(sample(model, tok, device, args.prompt, args.length, args.temperature))
 
 
 # ---------------------------------------------------------------------------
 def main():
-    p = argparse.ArgumentParser(description="CodyZen AI — Mini GPT")
+    p = argparse.ArgumentParser(description="Ilma AI — Mini GPT")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     t = sub.add_parser("train", help="মডেল ট্রেন করো")

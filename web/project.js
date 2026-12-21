@@ -1,7 +1,7 @@
-// CodyZen Code — উত্তর থেকে প্রজেক্টের ফাইল বের করা, ZIP বানানো আর ব্রাউজারে চালানো।
+// Ilma Code — উত্তর থেকে প্রজেক্টের ফাইল বের করা, ZIP বানানো আর ব্রাউজারে চালানো।
 // কোনো বাইরের লাইব্রেরি নেই।
 
-export const CodyZenProject = (() => {
+export const IlmaProject = (() => {
   // --- ``` ব্লক থেকে ফাইল বের করা ------------------------------------------
   // মডেল ফাইল লেখে এভাবে:  ```python filename=app/main.py
   // কেউ কেউ লেখে:          ```python main.py
@@ -73,7 +73,7 @@ export const CodyZenProject = (() => {
     return (c ^ 0xffffffff) >>> 0;
   }
 
-  function makeZip(fileMap, root = "codyzen-project") {
+  function makeZip(fileMap, root = "ilma-project") {
     const enc = new TextEncoder();
     const now = new Date();
     const dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);

@@ -1,4 +1,4 @@
-# CodyZen AI
+# Ilma AI
 
 নিজের সার্ভারে চলা coding আর chat AI। এতে website আর Android অ্যাপ (APK) দুটোই আছে, আর কোনো বাইরের AI API ব্যবহার হয় না।
 
@@ -6,7 +6,7 @@
 
 | ফোল্ডার | কী আছে |
 |---|---|
-| `server/` | CodyZen API (FastAPI)। প্রশ্ন নিয়ে নিজের মডেলের কাছে পাঠায়, উত্তর একটু একটু করে (streaming) ফেরত দেয়, আর website দেখায় |
+| `server/` | Ilma AI API (FastAPI)। প্রশ্ন নিয়ে নিজের মডেলের কাছে পাঠায়, উত্তর একটু একটু করে (streaming) ফেরত দেয়, আর website দেখায় |
 | `web/` | Website: চ্যাট, কোড ব্লকে কপি বাটন, পুরনো চ্যাট সেভ থাকে, মোবাইলেও চলে |
 | `app/` | Android অ্যাপ (Flutter) |
 | `deploy/` | HTTPS-এর জন্য Caddy সেটিং |
@@ -16,7 +16,7 @@
 ## কীভাবে কাজ করে
 
 ```
-Website / Android অ্যাপ  →  Caddy (HTTPS)  →  CodyZen server  →  Ollama (মডেল)
+Website / Android অ্যাপ  →  Caddy (HTTPS)  →  Ilma AI server  →  Ollama (মডেল)
 ```
 
 ## দুই মোড
@@ -28,13 +28,13 @@ Website / Android অ্যাপ  →  Caddy (HTTPS)  →  CodyZen server  → 
 
 সামনে কী কী আসছে আর কত দিন লাগবে, তার পুরো রোডম্যাপ আছে **[docs/roadmap.md](docs/roadmap.md)**-এ।
 
-## CodyZen মডেল পরিবার
+## Ilma AI মডেল পরিবার
 
 | মডেল | কাজ |
 |---|---|
-| **CodyZen Summit** | সবচেয়ে শক্তিশালী, কঠিন কোড আর গভীর চিন্তার জন্য |
-| **CodyZen Flow** | রোজকার কোডিংয়ের জন্য সেরা |
-| **CodyZen Spark** | সবচেয়ে দ্রুত |
+| **Ilma Summit** | সবচেয়ে শক্তিশালী, কঠিন কোড আর গভীর চিন্তার জন্য |
+| **Ilma Flow** | রোজকার কোডিংয়ের জন্য সেরা |
+| **Ilma Spark** | সবচেয়ে দ্রুত |
 
 **এখন তিনটা মডেলই সবার জন্য ফ্রি।** পেমেন্ট আর প্ল্যান পরে আসবে।
 
@@ -46,7 +46,7 @@ Website আর অ্যাপের ওপরের মেনু থেকে �
 
 ### কেমন VPS লাগবে
 
-| `.env`-এ চালু মডেল (`CODYZEN_ENABLED`) | কী লাগবে |
+| `.env`-এ চালু মডেল (`ILMA_ENABLED`) | কী লাগবে |
 |---|---|
 | `spark` | কমপক্ষে ৪ GB RAM, CPU-তেই চলে |
 | `spark,flow` | কমপক্ষে ১৬ GB RAM |
@@ -94,7 +94,7 @@ docker compose up -d --build
 docker compose logs -f server
 ```
 
-৫. ব্রাউজারে আপনার ডোমেইন (অথবা `http://VPS-এর-IP`) খুলুন। বাঁদিকের নিচে সবুজ বিন্দু দেখালে CodyZen প্রস্তুত।
+৫. ব্রাউজারে আপনার ডোমেইন (অথবা `http://VPS-এর-IP`) খুলুন। বাঁদিকের নিচে সবুজ বিন্দু দেখালে Ilma AI প্রস্তুত।
 
 **ডোমেইন থাকলে:** DNS-এ একটা `A` record দিয়ে ডোমেইনটা VPS-এর IP-তে পয়েন্ট করুন। Caddy নিজেই ফ্রি HTTPS সার্টিফিকেট নিয়ে নেবে।
 
@@ -104,11 +104,11 @@ docker compose logs -f server
 
 ### সহজ উপায়: GitHub নিজেই APK বানাবে
 
-১. GitHub-এ repo খুলে **Settings → Secrets and variables → Actions → Variables** এ যান। একটা variable যোগ করুন: নাম `CODYZEN_SERVER`, মান `https://আপনার-ডোমেইন`।
+১. GitHub-এ repo খুলে **Settings → Secrets and variables → Actions → Variables** এ যান। একটা variable যোগ করুন: নাম `ILMA_SERVER`, মান `https://আপনার-ডোমেইন`।
 
 ২. **Actions** ট্যাবে গিয়ে **Build APK** বেছে নিন, তারপর **Run workflow** চাপুন।
 
-৩. কাজ শেষ হলে সেই run খুলুন। **Artifacts** অংশে **codyzen-apk** ডাউনলোড করুন, unzip করুন, তারপর ফোনে install করুন।
+৩. কাজ শেষ হলে সেই run খুলুন। **Artifacts** অংশে **ilma-ai-apk** ডাউনলোড করুন, unzip করুন, তারপর ফোনে install করুন।
 
 অ্যাপের ভেতরের মেনুতে **সার্ভারের ঠিকানা** অপশন আছে, সেখান থেকে পরেও ঠিকানা বদলানো যায়।
 
@@ -121,7 +121,7 @@ cd app
 ```
 
 ```bash
-flutter build apk --release --dart-define=CODYZEN_SERVER=https://আপনার-ডোমেইন
+flutter build apk --release --dart-define=ILMA_SERVER=https://আপনার-ডোমেইন
 ```
 
 APK তৈরি হবে এখানে: `app/build/app/outputs/flutter-apk/app-release.apk`
@@ -161,14 +161,14 @@ uvicorn server.main:app --port 8000
 ## রোডম্যাপ
 
 - [x] শূন্য থেকে Mini GPT (`training/`)
-- [x] CodyZen সার্ভার, website আর Android অ্যাপ
+- [x] Ilma AI সার্ভার, website আর Android অ্যাপ
 - [x] মডেল পরিবার: Spark, Flow, Summit, আর মডেল বেছে নেওয়ার মেনু
 - [x] Chat মোড (HTML গেম চালানো) আর Code মোড (প্রজেক্ট বিল্ডার, ZIP, প্রিভিউ)
 - [ ] Code মোডের পরের ধাপ: editor, sandbox, agent ([রোডম্যাপ](docs/roadmap.md))
 - [ ] প্ল্যান আর পেমেন্ট: লগইন, প্রতিদিনের সীমা, Razorpay / bKash
 - [ ] BPE tokenizer
 - [ ] কোড আর বহুভাষার ডেটা জোগাড়
-- [ ] LoRA দিয়ে fine-tune করে নিজের CodyZen মডেল
-- [ ] CodyZen Think: reasoning আর RL
-- [ ] CodyZen Memory: RAG আর vector database
-- [ ] CodyZen Fix: কোড চালিয়ে error ঠিক করার agent
+- [ ] LoRA দিয়ে fine-tune করে নিজের Ilma AI মডেল
+- [ ] Ilma AI Think: reasoning আর RL
+- [ ] Ilma AI Memory: RAG আর vector database
+- [ ] Ilma AI Fix: কোড চালিয়ে error ঠিক করার agent

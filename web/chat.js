@@ -1,7 +1,7 @@
-// CodyZen — Chat আর Code মোডের চ্যাট স্ক্রিন।
+// Ilma AI — Chat আর Code মোডের চ্যাট স্ক্রিন।
 // উত্তর একটু একটু করে (streaming) আসে; Code মোডে উত্তরের ফাইলগুলো প্রজেক্ট হিসেবে দেখায়।
 
-import { CodyZenProject as Project } from "./project.js";
+import { IlmaProject as Project } from "./project.js";
 import { icon } from "./icons.js";
 import {
   API, state, saveChats, newChat, deleteChat, findChat, modeOf, esc, timeAgo, writePref, MODEL_INFO,
@@ -9,11 +9,11 @@ import {
 
 const MODES = {
   chat: {
-    name: "CodyZen Chat",
+    name: "Ilma Chat",
     list: "Chats",
     title: "What would you like to learn today?",
     text: "Chat about anything, learn to code step by step, or build a small game and play it right here.",
-    placeholder: "Message CodyZen…",
+    placeholder: "Message Ilma AI…",
     ideas: [
       ["Explain loops in Python", "Python-এ loop কী? সহজ করে উদাহরণ দিয়ে বোঝাও"],
       ["Build a Snake game", "HTML দিয়ে একটা Snake game বানাও"],
@@ -21,10 +21,10 @@ const MODES = {
     ],
   },
   code: {
-    name: "CodyZen Code",
+    name: "Ilma Code",
     list: "Projects",
     title: "What are we building?",
-    text: "Describe your project. CodyZen plans it, writes every file with a README, and lets you run or download it.",
+    text: "Describe your project. Ilma AI plans it, writes every file with a README, and lets you run or download it.",
     placeholder: "Describe the project you want to build…",
     ideas: [
       ["Todo app (HTML, CSS, JS)", "HTML, CSS, JavaScript দিয়ে একটা Todo app বানাও, localStorage-এ সেভ হবে"],
@@ -312,7 +312,7 @@ export function selectModel(id) {
 export function renderModelPicker() {
   if (!els) return;
   const cur = state.models.find((m) => m.id === state.selectedModel);
-  els.modelName.textContent = cur ? cur.name.replace(/^CodyZen /, "") : "CodyZen";
+  els.modelName.textContent = cur ? cur.name.replace(/^Ilma AI /, "") : "Ilma AI";
   els.modelMenu.innerHTML = "";
   for (const m of state.models) {
     const info = MODEL_INFO[m.id] ?? {};
@@ -348,7 +348,7 @@ export function openPreview(html, title) {
 }
 
 export function downloadZip(files, title) {
-  const name = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "codyzen-project";
+  const name = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "ilma-project";
   const url = URL.createObjectURL(Project.makeZip(files));
   const a = document.createElement("a");
   a.href = url;

@@ -6,9 +6,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
 
-/// বিল্ডের সময় দেওয়া যায়:  flutter build apk --dart-define=CODYZEN_SERVER=https://your-domain.com
+/// বিল্ডের সময় দেওয়া যায়:  flutter build apk --dart-define=ILMA_SERVER=https://your-domain.com
 const defaultServer = String.fromEnvironment(
-  'CODYZEN_SERVER',
+  'ILMA_SERVER',
   defaultValue: 'http://10.0.2.2:8000',
 );
 
@@ -50,6 +50,7 @@ class Chat {
 }
 
 class Store {
+  // 'codyzen.' নামটা ইচ্ছা করে রাখা: বদলালে আগে সেভ করা চ্যাট আর সেটিং হারিয়ে যাবে।
   static const _chatsKey = 'codyzen.chats.v1';
   static const _serverKey = 'codyzen.server';
   static const _modelKey = 'codyzen.model';

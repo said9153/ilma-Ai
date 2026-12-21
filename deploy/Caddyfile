@@ -1,6 +1,6 @@
-# CODYZEN_DOMAIN দিলে (যেমন codyzen.com) Caddy নিজেই ফ্রি HTTPS সার্টিফিকেট নেবে।
+# ILMA_DOMAIN দিলে (যেমন ilma.example.com) Caddy নিজেই ফ্রি HTTPS সার্টিফিকেট নেবে।
 # না দিলে শুধু http://সার্ভারের-IP তে চলবে।
-{$CODYZEN_DOMAIN} {
+{$ILMA_DOMAIN} {
 	reverse_proxy server:8000 {
 		# উত্তর একটু একটু করে (streaming) সাথে সাথে পাঠানো
 		flush_interval -1

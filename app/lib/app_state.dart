@@ -1,4 +1,4 @@
-// CodyZen — পুরো অ্যাপের অবস্থা এক জায়গায়: চ্যাট, মডেল, সার্ভার, থিম, নাম, কোন ট্যাব খোলা।
+// Ilma AI — পুরো অ্যাপের অবস্থা এক জায়গায়: চ্যাট, মডেল, সার্ভার, থিম, নাম, কোন ট্যাব খোলা।
 
 import 'dart:async';
 
@@ -19,7 +19,7 @@ class AppState extends ChangeNotifier {
 
   final Store store;
   late List<Chat> chats;
-  late CodyZenApi api;
+  late IlmaApi api;
   late AppTheme theme;
   late String name;
 
@@ -36,7 +36,7 @@ class AppState extends ChangeNotifier {
   Future<void> init() async {
     chats = store.loadChats()
       ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-    api = CodyZenApi(store.server);
+    api = IlmaApi(store.server);
     theme = themeFromName(store.theme);
     name = store.name;
     selectedModel = store.model;
@@ -70,7 +70,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> setServer(String url) async {
     await store.setServer(url);
-    api = CodyZenApi(store.server);
+    api = IlmaApi(store.server);
     health = null;
     models = [];
     notifyListeners();
@@ -164,13 +164,13 @@ class AppState extends ChangeNotifier {
         icon: Icons.cloud_off_rounded,
         color: CzColors.err,
         title: 'Server offline',
-        detail: "CodyZen can't reach its model server right now.",
+        detail: "Ilma AI can't reach its model server right now.",
       ));
     } else if (h.status == 'ok') {
       out.add((
         icon: Icons.check_circle_rounded,
         color: CzColors.ok,
-        title: 'CodyZen is online',
+        title: 'Ilma AI is online',
         detail: '${h.model} is ready to help.',
       ));
     }

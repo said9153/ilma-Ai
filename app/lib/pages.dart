@@ -1,4 +1,4 @@
-// CodyZen — Projects, History আর Settings ট্যাব
+// Ilma AI — Projects, History আর Settings ট্যাব
 
 import 'package:material_ui/material_ui.dart';
 
@@ -76,7 +76,7 @@ class ProjectsPage extends StatelessWidget {
         children: [
           PageHeader(
             title: 'Projects',
-            subtitle: 'Everything you built in CodyZen Code.',
+            subtitle: 'Everything you built in Ilma Code.',
             action: IconButton.filled(
               tooltip: 'New project',
               style: IconButton.styleFrom(backgroundColor: c.accent),
@@ -101,7 +101,7 @@ class ProjectsPage extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Describe an app or website in CodyZen Code and it will appear here.',
+                    'Describe an app or website in Ilma Code and it will appear here.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: c.muted),
                   ),
@@ -486,7 +486,7 @@ class _SettingsPageState extends State<SettingsPage> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(12, 12, 16, 130),
         children: [
-          const PageHeader(title: 'Settings', subtitle: 'Make CodyZen yours.'),
+          const PageHeader(title: 'Settings', subtitle: 'Make Ilma AI yours.'),
           Padding(
             padding: const EdgeInsets.only(left: 4),
             child: Column(
@@ -608,7 +608,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 block('Default model', [
                   if (app.models.isEmpty)
                     Text(
-                      'Connecting to the CodyZen server…',
+                      'Connecting to the Ilma AI server…',
                       style: TextStyle(color: c.muted),
                     ),
                   RadioGroup<String>(
@@ -674,7 +674,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                     subtitle: Text(
                       h == null
-                          ? "Can't reach the CodyZen server."
+                          ? "Can't reach the Ilma AI server."
                           : '${h.model} · ${h.detail}',
                       style: TextStyle(color: c.muted),
                     ),
@@ -719,8 +719,8 @@ class _SettingsPageState extends State<SettingsPage> {
                 block('Help & About', [
                   for (final line in const [
                     'Chat — learn, ask anything, or build a small game and press Run to play it.',
-                    'Code — describe a project; CodyZen writes every file. Press Run project to try it.',
-                    'CodyZen runs on your own server with open-source models. No outside AI API is used.',
+                    'Code — describe a project; Ilma AI writes every file. Press Run project to try it.',
+                    'Ilma AI runs on your own server with open-source models. No outside AI API is used.',
                   ])
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
@@ -746,7 +746,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       ),
                     ),
                   Text(
-                    'CodyZen AI · app v0.3',
+                    'Ilma AI · app v0.3',
                     style: TextStyle(color: c.faint, fontSize: 12),
                   ),
                 ]),

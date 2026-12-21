@@ -1,8 +1,8 @@
-# CodyZen AI — VPS-এ এক কমান্ডে চালু:  docker compose up -d
+# Ilma AI — VPS-এ এক কমান্ডে চালু:  docker compose up -d
 #
 # ৩টা অংশ:
 #   ollama — মডেল চালায় (আপনার নিজের সার্ভারে, কোনো বাইরের API নেই)
-#   server — CodyZen API + website; চালু মডেলগুলো প্রথমবার নিজেই ডাউনলোড করে
+#   server — Ilma AI API + website; চালু মডেলগুলো প্রথমবার নিজেই ডাউনলোড করে
 #   caddy  — HTTPS (ফ্রি SSL সার্টিফিকেট নিজে নিজে নেয়)
 
 services:
@@ -22,7 +22,7 @@ services:
     depends_on: [ollama]
     environment:
       - OLLAMA_URL=http://ollama:11434
-      - CODYZEN_ENABLED=${CODYZEN_ENABLED:-spark}
+      - ILMA_ENABLED=${ILMA_ENABLED:-${CODYZEN_ENABLED:-spark}}
       - SPARK_BASE=${SPARK_BASE:-qwen2.5-coder:1.5b}
       - FLOW_BASE=${FLOW_BASE:-qwen2.5-coder:7b}
       - SUMMIT_BASE=${SUMMIT_BASE:-qwen2.5-coder:32b}
@@ -38,7 +38,7 @@ services:
       - "80:80"
       - "443:443"
     environment:
-      - CODYZEN_DOMAIN=${CODYZEN_DOMAIN:-:80}
+      - ILMA_DOMAIN=${ILMA_DOMAIN:-${CODYZEN_DOMAIN:-:80}}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

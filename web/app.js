@@ -1,8 +1,8 @@
-// CodyZen AI — Website-এর মূল অংশ: পেজ বদলানো (router), হোম ড্যাশবোর্ড, প্রজেক্ট,
+// Ilma AI — Website-এর মূল অংশ: পেজ বদলানো (router), হোম ড্যাশবোর্ড, প্রজেক্ট,
 // হিস্ট্রি, সেটিংস, সার্চ, নোটিফিকেশন আর তিনটা থিম (Neo Dark, Dark, Light)।
 
 import { icon, glossyIcon } from "./icons.js";
-import { CodyZenProject as Project } from "./project.js";
+import { IlmaProject as Project } from "./project.js";
 import {
   API, state, saveChats, deleteChat, modeOf, esc, timeAgo, isToday, readPref, writePref, userName, MODEL_INFO,
 } from "./store.js";
@@ -109,7 +109,7 @@ function renderModelCards() {
   const wrap = $("modelCards");
   const models = homeModels();
   if (!models.length) {
-    wrap.innerHTML = `<p class="empty-sm">Connecting to the CodyZen server…</p>`;
+    wrap.innerHTML = `<p class="empty-sm">Connecting to the Ilma AI server…</p>`;
     return;
   }
   const grads = { spark: ["#fde047", "#f59e0b"], flow: ["#f0abfc", "#a855f7"], summit: ["#67e8f9", "#3b82f6"] };
@@ -121,7 +121,7 @@ function renderModelCards() {
     return `<button type="button" class="model-card${selected ? " selected" : ""}" data-model="${esc(m.id)}"
         style="--tint:${info.tint}" ${m.status === "off" ? "disabled" : ""} aria-pressed="${selected}">
       <span class="mc-top">${glossyIcon(info.icon, g1, g2, 40)}
-        <span class="mc-name"><b>${esc(m.name.replace(/^CodyZen /, ""))}</b><small>${esc(info.title)}</small></span>
+        <span class="mc-name"><b>${esc(m.name.replace(/^Ilma AI /, ""))}</b><small>${esc(info.title)}</small></span>
         <span class="badge ${badge.cls}">${esc(badge.text)}</span></span>
       <span class="mc-blurb">${esc(info.blurb)}</span>
       <span class="mc-sel">${selected ? `${icon("check", 14)} Selected` : "Use this model"}</span>
@@ -182,7 +182,7 @@ function renderBanner() {
   const b = $("banner");
   b.innerHTML = state.plansEnabled
     ? `<span class="crown big" data-icon="crown"></span>
-       <div><b>Go Pro – Unlock the Full Power of CodyZen</b><small>Get higher limits, advanced models and more features.</small></div>
+       <div><b>Go Pro – Unlock the Full Power of Ilma AI</b><small>Get higher limits, advanced models and more features.</small></div>
        <a class="btn btn-primary" href="#/settings/models" data-link>Upgrade Now <span data-icon="arrow"></span></a>`
     : `<span class="crown big" data-icon="crown"></span>
        <div><b>Everything is free right now</b><small>All models and features are unlocked for everyone. Pro plans will come later.</small></div>
@@ -225,7 +225,7 @@ function renderProjects() {
   if (!projects.length) {
     grid.innerHTML = `<div class="empty card">
       <span class="empty-art">${glossyIcon("folder", "#fcd34d", "#f59e0b", 56)}</span>
-      <h2>No projects yet</h2><p>Describe an app or website in CodyZen Code and it will appear here.</p>
+      <h2>No projects yet</h2><p>Describe an app or website in Ilma Code and it will appear here.</p>
       <a class="btn btn-primary" href="#/code" data-link>${icon("code", 16)}Start Coding</a></div>`;
     return;
   }
@@ -315,13 +315,13 @@ function renderSettings() {
         <span class="mr-txt"><b>${esc(m.name)}</b><small>${esc(info.title ? `${info.title} — ${info.blurb}` : m.tagline)}</small></span>
         <span class="badge ${badge.cls}">${esc(badge.text)}</span></label>`;
     }).join("")
-    : `<p class="empty-sm">Connecting to the CodyZen server…</p>`;
+    : `<p class="empty-sm">Connecting to the Ilma AI server…</p>`;
 
   const h = state.health;
   const st = $("serverStatus");
   st.className = `status-pill ${h?.status ?? "error"}`;
   st.textContent = !h ? "Offline" : h.status === "ok" ? "Online" : h.status === "loading" ? "Starting" : "Offline";
-  $("serverDetail").textContent = h ? `${h.model} · ${h.detail}` : "Can't reach the CodyZen server.";
+  $("serverDetail").textContent = h ? `${h.model} · ${h.detail}` : "Can't reach the Ilma AI server.";
 }
 
 $("nameInput").addEventListener("input", (e) => { writePref("name", e.target.value.trim()); renderUser(); });
@@ -406,8 +406,8 @@ document.addEventListener("click", (e) => {
 function notifications() {
   const out = [];
   const h = state.health;
-  if (!h || h.status === "error") out.push({ ic: "x", cls: "off", t: "Server offline", d: "CodyZen can't reach its model server right now." });
-  else if (h.status === "ok") out.push({ ic: "check", cls: "ok", t: "CodyZen is online", d: `${h.model} is ready to help.` });
+  if (!h || h.status === "error") out.push({ ic: "x", cls: "off", t: "Server offline", d: "Ilma AI can't reach its model server right now." });
+  else if (h.status === "ok") out.push({ ic: "check", cls: "ok", t: "Ilma AI is online", d: `${h.model} is ready to help.` });
   for (const m of state.models) {
     if (m.status === "downloading") out.push({ ic: "download", cls: "dl", t: `${m.name} is getting ready`, d: m.detail });
   }

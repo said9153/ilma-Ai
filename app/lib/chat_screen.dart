@@ -1,4 +1,4 @@
-// CodyZen — Chat আর Code স্ক্রিন (হোমের কার্ড থেকে খোলে)
+// Ilma AI — Chat আর Code স্ক্রিন (হোমের কার্ড থেকে খোলে)
 
 import 'package:material_ui/material_ui.dart';
 
@@ -32,7 +32,7 @@ class ChatScreen extends StatefulWidget {
 class _ChatScreenState extends State<ChatScreen> {
   final _input = TextEditingController();
   final _scroll = ScrollController();
-  late final CodyZenApi _api = CodyZenApi(
+  late final IlmaApi _api = IlmaApi(
     widget.app.store.server,
   ); // নিজের connection, যাতে থামানো যায়
   Chat? _current;
@@ -112,7 +112,7 @@ class _ChatScreenState extends State<ChatScreen> {
         setState(() => reply.content += delta);
         _scrollDown();
       }
-    } on CodyZenException catch (e) {
+    } on IlmaException catch (e) {
       if (reply.content.isEmpty) {
         reply.content = '⚠️ ${e.message}';
         reply.error = true;
@@ -228,7 +228,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   const SizedBox(width: 5),
                   Flexible(
                     child: Text(
-                      isCode ? 'CodyZen Code' : 'CodyZen Chat',
+                      isCode ? 'Ilma Code' : 'Ilma Chat',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -344,7 +344,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 decoration: InputDecoration(
                   hintText: isCode
                       ? 'Describe the project you want…'
-                      : 'Message CodyZen…',
+                      : 'Message Ilma AI…',
                   hintStyle: TextStyle(color: c.muted),
                   border: InputBorder.none,
                 ),
@@ -459,7 +459,7 @@ class _ModelPicker extends StatelessWidget {
             ),
             const SizedBox(width: 5),
             Text(
-              app.currentModel?.shortName ?? 'CodyZen',
+              app.currentModel?.shortName ?? 'Ilma AI',
               style: TextStyle(
                 fontWeight: FontWeight.w700,
                 color: c.text,
@@ -526,7 +526,7 @@ class _Empty extends StatelessWidget {
         const SizedBox(height: 6),
         Text(
           code
-              ? 'Describe your project. CodyZen plans it, writes every file with a README, and lets you run it.'
+              ? 'Describe your project. Ilma AI plans it, writes every file with a README, and lets you run it.'
               : 'Chat about anything, learn to code step by step, or build a small game and play it here.',
           textAlign: TextAlign.center,
           style: TextStyle(color: c.muted, height: 1.45),

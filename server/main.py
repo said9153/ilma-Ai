@@ -1,10 +1,10 @@
 """
-CodyZen AI — সার্ভার
+Ilma AI — সার্ভার
 ====================
 
 এই সার্ভার যা করে:
   1. Website (web/ ফোল্ডার) দেখায়
-  2. /api/models — CodyZen-এর মডেলগুলোর তালিকা (Spark, Flow, Summit)
+  2. /api/models — Ilma AI-এর মডেলগুলোর তালিকা (Spark, Flow, Summit)
   3. /api/chat — Website আর Android অ্যাপ এখানে প্রশ্ন পাঠায়; প্রশ্নটা বেছে
      নেওয়া মডেলের কাছে (Ollama, নিজের সার্ভারে) গিয়ে উত্তর একটু একটু করে
      (streaming) ফেরত আসে
@@ -14,7 +14,7 @@ CodyZen AI — সার্ভার
 
 সেটিংস (environment variable):
   OLLAMA_URL          মডেল সার্ভারের ঠিকানা   (ডিফল্ট: http://localhost:11434)
-  CODYZEN_ENABLED     কোন মডেলগুলো চালু থাকবে, কমা দিয়ে (ডিফল্ট: spark)
+  ILMA_ENABLED     কোন মডেলগুলো চালু থাকবে, কমা দিয়ে (ডিফল্ট: spark)
                       যেমন: spark,flow  অথবা  spark,flow,summit
   SPARK_BASE          Spark-এর base মডেল      (ডিফল্ট: qwen2.5-coder:1.5b)
   FLOW_BASE           Flow-এর base মডেল       (ডিফল্ট: qwen2.5-coder:7b)
@@ -45,7 +45,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(message)s")
-log = logging.getLogger("codyzen")
+log = logging.getLogger("ilma")
 
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434").rstrip("/")
 RATE_LIMIT_PER_MIN = int(os.getenv("RATE_LIMIT_PER_MIN", "20"))
@@ -61,10 +61,10 @@ MAX_HISTORY_CHARS = 24_000
 
 
 # ---------------------------------------------------------------------------
-# CodyZen মডেল পরিবার
+# Ilma AI মডেল পরিবার
 # ---------------------------------------------------------------------------
 @dataclass(frozen=True)
-class CodyZenModel:
+class IlmaModel:
     id: str        # API-তে যে নামে ডাকা হয়
     name: str      # মানুষ যে নাম দেখে
     tagline: str   # এক লাইনের পরিচয়
@@ -73,26 +73,26 @@ class CodyZenModel:
 
 
 # সবচেয়ে শক্তিশালী থেকে সবচেয়ে দ্রুত — মেনুতে এই ক্রমেই দেখাবে
-MODELS: dict[str, CodyZenModel] = {
+MODELS: dict[str, IlmaModel] = {
     m.id: m
     for m in (
-        CodyZenModel(
-            "summit", "CodyZen Summit", "Ultra intelligence for complex problems",
+        IlmaModel(
+            "summit", "Ilma Summit", "Ultra intelligence for complex problems",
             "max", os.getenv("SUMMIT_BASE", "qwen2.5-coder:32b"),
         ),
-        CodyZenModel(
-            "flow", "CodyZen Flow", "Smart and powerful for deep work",
+        IlmaModel(
+            "flow", "Ilma Flow", "Smart and powerful for deep work",
             "pro", os.getenv("FLOW_BASE", "qwen2.5-coder:7b"),
         ),
-        CodyZenModel(
-            "spark", "CodyZen Spark", "Fast and helpful for quick answers",
+        IlmaModel(
+            "spark", "Ilma Spark", "Fast and helpful for quick answers",
             "free", os.getenv("SPARK_BASE", "qwen2.5-coder:1.5b"),
         ),
     )
 }
 
 ENABLED = [
-    x.strip() for x in os.getenv("CODYZEN_ENABLED", "spark").split(",")
+    x.strip() for x in (os.getenv("ILMA_ENABLED") or os.getenv("CODYZEN_ENABLED", "spark")).split(",")
     if x.strip() in MODELS
 ] or ["spark"]
 # সবচেয়ে হালকা চালু মডেলটা ডিফল্ট — যাতে নতুন ব্যবহারকারী দ্রুত উত্তর পায়
@@ -109,9 +109,9 @@ Mode = Literal["chat", "code"]
 
 _IDENTITY = """- Answer in the same language the user writes in (Bengali, English, Banglish, Hindi, or any other).
 - If you are not sure about something, say so honestly instead of guessing.
-- Your name is {name}. Do not claim to be any other assistant. If asked what you are built on, say you are built on an open-source base model customized for CodyZen AI."""
+- Your name is {name}. Do not claim to be any other assistant. If asked what you are built on, say you are built on an open-source base model customized for Ilma AI."""
 
-_CHAT_PROMPT = """You are {name} in CodyZen Chat mode: a friendly, patient tutor and chat partner from the CodyZen AI family.
+_CHAT_PROMPT = """You are {name} in Ilma Chat mode: a friendly, patient tutor and chat partner from the Ilma AI family.
 
 - Chat naturally about anything, and help the user learn programming.
 - When teaching code, explain step by step with small, runnable examples inside fenced code blocks with the language name. Prefer clarity over cleverness.
@@ -119,7 +119,7 @@ _CHAT_PROMPT = """You are {name} in CodyZen Chat mode: a friendly, patient tutor
 - When the user shares an error, explain the cause in simple words first, then show the fix.
 """ + _IDENTITY
 
-_CODE_PROMPT = """You are {name} in CodyZen Code mode: a senior software engineer from the CodyZen AI family who builds complete, production-quality projects.
+_CODE_PROMPT = """You are {name} in Ilma Code mode: a senior software engineer from the Ilma AI family who builds complete, production-quality projects.
 
 When the user asks you to build something:
 1. Start with a short plan: the main features, the tech stack, and the file structure as a tree.
@@ -137,7 +137,7 @@ Think through the design and edge cases step by step before writing code.
 """ + _IDENTITY
 
 
-def system_prompt(model: CodyZenModel, mode: Mode = "chat") -> str:
+def system_prompt(model: IlmaModel, mode: Mode = "chat") -> str:
     template = _CODE_PROMPT if mode == "code" else _CHAT_PROMPT
     return template.format(name=model.name)
 
@@ -160,7 +160,7 @@ def is_installed(base: str, installed: set[str]) -> bool:
     return base in installed or f"{base}:latest" in installed
 
 
-async def pull_model(model: CodyZenModel):
+async def pull_model(model: IlmaModel):
     """একটা মডেল ডাউনলোড করা, অগ্রগতি _pull_progress-এ রাখা।"""
     _pull_progress[model.id] = "0%"
     try:
@@ -207,7 +207,7 @@ async def lifespan(_app: FastAPI):
         task.cancel()
 
 
-app = FastAPI(title="CodyZen AI", version="0.2.0", lifespan=lifespan)
+app = FastAPI(title="Ilma AI", version="0.2.0", lifespan=lifespan)
 
 # অ্যাপ বা অন্য ডোমেইন থেকে কল করা যাতে আটকে না যায়
 app.add_middleware(
@@ -265,10 +265,10 @@ def trim_history(messages: list[Message]) -> list[dict]:
     return kept
 
 
-def model_status(m: CodyZenModel, installed: set[str] | None) -> tuple[str, str]:
+def model_status(m: IlmaModel, installed: set[str] | None) -> tuple[str, str]:
     """(status, detail) — status: ready / downloading / off / error"""
     if m.id not in ENABLED:
-        return "off", "Coming soon"  # CODYZEN_ENABLED-এ নেই
+        return "off", "Coming soon"  # ILMA_ENABLED-এ নেই
     if installed is None:
         return "error", "The model server is offline"
     if is_installed(m.base, installed):
@@ -283,7 +283,7 @@ def model_status(m: CodyZenModel, installed: set[str] | None) -> tuple[str, str]
 # ---------------------------------------------------------------------------
 @app.get("/api/models")
 async def list_models():
-    """CodyZen-এর সব মডেল, কোনটা এখন ব্যবহার করা যাবে সহ।"""
+    """Ilma AI-এর সব মডেল, কোনটা এখন ব্যবহার করা যাবে সহ।"""
     installed = await installed_models()
     out = []
     for m in MODELS.values():
@@ -308,7 +308,7 @@ async def health():
 async def chat(req: ChatRequest, request: Request):
     """
     উত্তর NDJSON আকারে আসে — প্রতি লাইনে একটা JSON:
-      {"model": "CodyZen Flow", "mode": "code"}   (প্রথম লাইন: কোন মডেল, কোন মোড)
+      {"model": "Ilma Flow", "mode": "code"}   (প্রথম লাইন: কোন মডেল, কোন মোড)
       {"delta": "উত্তরের টুকরো"}
       {"done": true}
       {"error": "কী সমস্যা"}
@@ -319,7 +319,7 @@ async def chat(req: ChatRequest, request: Request):
 
     model = MODELS.get(req.model or DEFAULT_MODEL)
     if model is None:
-        raise HTTPException(400, f"There is no CodyZen model called '{req.model}'")
+        raise HTTPException(400, f"There is no Ilma AI model called '{req.model}'")
     status, detail = model_status(model, await installed_models())
     if status != "ready":
         raise HTTPException(503, f"{model.name}: {detail}")
