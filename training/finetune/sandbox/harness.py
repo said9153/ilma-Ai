@@ -84,6 +84,44 @@ def assemble(language: str, code: str, tests: str, marker: str | None = None) ->
     raise KeyError(language)
 
 
+_WHOLE_FILE = {**_APPEND, "python": "main.py", "php": "main.php", "c": "main.c", "c++": "main.cpp", "dart": "main.dart",
+               "rust": "main.rs", "go": "main_test.go", "java": "Problem.java", "c#": "Program.cs"}
+
+
+def assemble_whole(language: str, program: str, tests: str, marker: str | None = None) -> dict[str, str]:
+    """benchmark-এর পুরো প্রোগ্রাম (prompt + উত্তর + test) এক ফাইলে, এখনকার runner command যেভাবে চালায়।
+    MultiPL-E-র test একই class/ফাইলের ভেতর থেকে function ডাকে, তাই আলাদা ফাইলে ভাগ করা যায় না।"""
+    if language not in RUNNERS:
+        raise KeyError(language)
+    if marker and language in _MARKER_LINE:
+        tests = tests.rstrip() + "\n" + _MARKER_LINE[language].format(m=marker)
+    text = program.rstrip("\n") + "\n" + tests.strip("\n") + "\n"
+    if language == "php":
+        text = _php(text) + "\n"
+    if language == "go":
+        # MultiPL-E-র `package xxx_test`; go test-এর জন্য main package-ই যথেষ্ট
+        text = _GO_PACKAGE.sub("package main", text, count=1) if _GO_PACKAGE.search(text) else "package main\n\n" + text
+    files = {_WHOLE_FILE[language]: text}
+    if language == "rust":
+        # runner `--test` দিয়ে build করে, তাই প্রোগ্রামের main-কে একটা test থেকে ডাকা হয়
+        files["main.rs"] = text + "\n#[test]\nfn ilma_whole() { main() }\n"
+    elif language == "java":
+        files["Main.java"] = ("public class Main {\n    public static void main(String[] args) throws Exception {\n"
+                              "        Problem.main(args);\n    }\n}\n")
+    elif language == "c#":
+        files["IlmaTests.cs"] = "class IlmaTests {\n    static void Main(string[] args) {\n        Problem.Main(args);\n    }\n}\n"
+    return files
+
+
+def run_whole(backend, runner: Runner, program: str, tests: str):
+    """run_tests-এর মতোই, তবে পুরো প্রোগ্রাম এক ফাইলে।"""
+    marker = f"ILMA-TESTS-DONE-{secrets.token_hex(8)}"
+    result = backend.run(runner, assemble_whole(runner.language, program, tests, marker))
+    if result.status == "pass" and needs_marker(runner.language) and marker not in result.stdout:
+        return dataclasses.replace(result, status="fail")
+    return result
+
+
 def run_tests(backend, runner: Runner, code: str, tests: str):
     """উত্তর আর test একসাথে চালিয়ে RunResult। exit 0 হলেও test শেষের চিহ্ন না এলে "fail"।"""
     marker = f"ILMA-TESTS-DONE-{secrets.token_hex(8)}"

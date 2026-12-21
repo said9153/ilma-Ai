@@ -31,7 +31,7 @@ RUNNERS: dict[str, Runner] = {r.language: r for r in (
     _r("python", "python:3.12-slim", "python3 main.py"),
     _r("javascript", "node:22-slim", "node main.js"),
     _r("typescript", "node:22-slim", "node --experimental-transform-types --no-warnings main.ts", 2),
-    _r("java", "eclipse-temurin:21-jdk", "javac -d out *.java && java -cp out Main", 15),
+    _r("java", "eclipse-temurin:21-jdk", "javac -d out *.java && java -ea -cp out Main", 15),
     _r("c", "gcc:14", "gcc -O2 -o main main.c -lm && ./main", 10),
     _r("c++", "gcc:14", "g++ -O2 -std=c++17 -o main main.cpp && ./main", 10),
     _r("c#", "mcr.microsoft.com/dotnet/sdk:8.0",
@@ -47,7 +47,7 @@ RUNNERS: dict[str, Runner] = {r.language: r for r in (
     _r("perl", "perl:5.40-slim", "perl main.pl"),
     _r("r", "r-base:4.4.2", "Rscript main.r", 5),
     _r("julia", "julia:1.11", "julia main.jl", 20, JULIA_DEPOT_PATH=f"{WORK}/.julia:"),  # শেষের ":" = Julia-র নিজের depot-ও থাকে
-    _r("swift", "swift:6.0", "swiftc -O -o main main.swift && ./main", 30),
+    _r("swift", "swift:6.0", "swiftc -Onone -o main main.swift && ./main", 30),
     _r("dart", "dart:3.5", "dart run main.dart", 10),
 )}
 

@@ -1,0 +1,100 @@
+"""benchmark-এর প্রশ্ন মডেলকে কীভাবে দেওয়া হয়, আর চ্যাট উত্তর থেকে পুরো প্রোগ্রাম কীভাবে বানানো হয়।
+
+benchmark-এর prompt function-এর মাথা পর্যন্ত থাকে, আর test ধরে নেয় prompt + completion + test এক ফাইল।
+চ্যাট মডেল সাধারণত পুরো function আবার লেখে, তাই উত্তর থেকে prompt-এর শেষ লাইনের (function-এর মাথা)
+পরের অংশটুকু নেওয়া হয়। `{` দিয়ে খোলা function হলে বন্ধনী গুনে function-এর শেষ পর্যন্ত, নইলে stop token পর্যন্ত।
+"""
+
+from __future__ import annotations
+
+import re
+
+from finetune.eval.bench import BenchProblem
+from finetune.sandbox.harness import DISPLAY_NAMES, fence_tag
+from finetune.sandbox.program import extract_code
+
+_WS = re.compile(r"\s+")
+
+
+def eval_messages(problem: BenchProblem, system_prompt: str) -> list[dict]:
+    lang = problem.language
+    name = DISPLAY_NAMES.get(lang, lang)
+    tag = fence_tag(lang)
+    user = (f"Complete the following {name} function. Keep its name and signature exactly. "
+            f"Return the whole function in one ```{tag} code block, without tests, examples or a main function.\n\n"
+            f"```{tag}\n{problem.prompt.rstrip()}\n```")
+    return [{"role": "system", "content": system_prompt}, {"role": "user", "content": user}]
+
+
+def program_tests(problem: BenchProblem) -> str:
+    """প্রোগ্রামের শেষে যা যায়: test, আর HumanEval ধাঁচে `check(entry_point)`।"""
+    tests = problem.tests
+    if problem.entry_point and re.search(r"^def check\(", tests, re.M) and not re.search(r"^check\(", tests, re.M):
+        tests = tests.rstrip() + f"\n\ncheck({problem.entry_point})\n"
+    return tests
+
+
+def _norm(line: str) -> str:
+    return _WS.sub("", line).rstrip("{")
+
+
+def _cut_at_close(text: str) -> int | None:
+    """function-এর নিজের বন্ধ `}`-এর জায়গা (খোলা অবস্থা থেকে শুরু), string আর // মন্তব্য বাদ দিয়ে।"""
+    depth, i, n = 0, 0, len(text)
+    while i < n:
+        c = text[i]
+        if c in "\"'`":
+            j = i + 1
+            while j < n and text[j] != c and text[j] != "\n":
+                j += 2 if text[j] == "\\" else 1
+            i = j + 1
+            continue
+        if text.startswith("//", i):
+            nl = text.find("\n", i)
+            i = n if nl < 0 else nl
+            continue
+        if c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth < 0:
+                return i
+        i += 1
+    return None
+
+
+def _cut_at_stop(text: str, stops: list[str]) -> str:
+    hits = [text.find(s) for s in stops if s and text.find(s) >= 0]
+    return text[:min(hits)] if hits else text
+
+
+def completion(problem: BenchProblem, response: str | None) -> str | None:
+    """উত্তর থেকে test ছাড়া পুরো প্রোগ্রাম; কোড না থাকলে None।"""
+    if not response:
+        return None
+    code = extract_code(response, problem.language)
+    if code is None:
+        return None
+    prompt = problem.prompt
+    if problem.language == "python":
+        defines = problem.entry_point is None or re.search(rf"^\s*def\s+{re.escape(problem.entry_point)}\s*\(", code, re.M)
+        # prompt-এর docstring-ওয়ালা function নিজেই সম্পূর্ণ, পরে লেখা একই নামের function সেটাকে বদলে দেয়
+        return prompt.rstrip("\n") + ("\n\n\n" + code.strip("\n") if defines else "\n" + code.rstrip()) + "\n"
+
+    header = next((ln for ln in reversed(prompt.splitlines()) if ln.strip()), "")
+    lines = code.splitlines()
+    found = next((i for i, ln in enumerate(lines) if _norm(ln) and _norm(ln) == _norm(header)), None)
+    rest = "\n".join(lines[found + 1:]) if found is not None else code
+    if found is not None and header.rstrip().endswith("{") and not lines[found].rstrip().endswith("{"):
+        # মডেল `{` পরের লাইনে লিখেছে; prompt-এ সেটা আগেই আছে
+        stripped = rest.lstrip()
+        if stripped.startswith("{"):
+            rest = stripped[1:]
+    if prompt.count("{") > prompt.count("}"):
+        close = _cut_at_close(rest)
+        if close is not None:
+            # test নিজেই `}` দিয়ে শুরু হলে function বন্ধ করে test, নইলে completion-কেই বন্ধ করতে হয়
+            rest = rest[:close] if problem.tests.lstrip().startswith("}") else rest[:close + 1]
+    else:
+        rest = _cut_at_stop(rest, problem.stop_tokens)
+    return prompt.rstrip("\n") + "\n" + rest.strip("\n") + "\n"
