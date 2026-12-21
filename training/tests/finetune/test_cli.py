@@ -14,3 +14,16 @@ def test_unknown_stage_errors():
     with pytest.raises(SystemExit) as e:
         main(["fly", "--config", TINY])
     assert e.value.code == 2
+
+
+def test_bangla_stage_without_gpu_exits_1(make_config, write_rows, monkeypatch, capsys):
+    from finetune.bangla import stage
+
+    from .conftest import row
+
+    def no_vllm(cfg):
+        raise ImportError("vllm")
+    monkeypatch.setattr(stage, "vllm_generate", no_vllm)
+    write_rows("data/sft.jsonl", [row(0)])
+    assert main(["bangla", "--config", str(make_config())]) == 1
+    assert "vllm is not installed" in capsys.readouterr().err

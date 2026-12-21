@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-STAGES = ("data", "sft", "sample", "execute", "dpo", "eval", "export")
+STAGES = ("data", "bangla", "sft", "sample", "execute", "dpo", "eval", "export")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -14,6 +14,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", required=True, help="YAML config ফাইল")
     args = parser.parse_args(argv)
 
+    if args.stage == "bangla":
+        return _bangla(args.config)
     if args.stage != "data":
         print(f"stage '{args.stage}' is not implemented yet", file=sys.stderr)
         return 2
@@ -33,6 +35,27 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{key:>18}: {value}")
     print(f"{'train':>18}: {report.train}\n{'val':>18}: {report.val}")
     print(f"report: {cfg.work_dir / 'data' / 'report.md'}")
+    return 0
+
+
+def _bangla(config: str) -> int:
+    from finetune.bangla import stage
+    from finetune.config import ConfigError, load_config
+    from finetune.data.pipeline import EmptyStageError
+
+    try:
+        cfg = load_config(config)
+        report = stage.run_bangla(cfg, stage.vllm_generate(cfg))
+    except ImportError as e:
+        print(f"error: vllm is not installed (GPU machine only): pip install -r finetune/requirements-train.txt ({e})",
+              file=sys.stderr)
+        return 1
+    except (ConfigError, EmptyStageError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    for key, value in vars(report).items():
+        print(f"{key:>14}: {value}")
+    print(f"review: {cfg.work_dir / 'bangla' / 'review.md'}")
     return 0
 
 
