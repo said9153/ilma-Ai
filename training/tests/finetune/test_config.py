@@ -171,3 +171,43 @@ def test_config_dpo_defaults(tmp_path):
 def test_config_dpo_rejects_bad_values(tmp_path, key, value):
     with pytest.raises(ConfigError, match=f"dpo.{key}"):
         load_config(write(tmp_path, extra=f"dpo: {{{key}: {value}}}"))
+
+
+EVAL = """
+eval_sets:
+  - {name: he, hf_id: o/he, split: test, license: mit, format: instruction, fields: {instruction: p, response: s}}
+eval:
+  benchmarks:
+    - {name: he, hf_id: %s, split: test, license: mit, format: benchmark, fields: {prompt: p, tests: t}}
+  %s
+"""
+
+
+def test_eval_config_defaults_and_gate(tmp_path):
+    cfg = load_config(write(tmp_path, extra=EVAL % ("o/he", "gate: {max_drop_points: 3}")))
+    e = cfg.eval
+    assert e.gate.max_drop_points == 3 and e.gate.min_avg_gain == 0.0 and e.gate.reference_min_pass == 0.95
+    assert e.models == ["base", "sft", "dpo"] and e.engine == "vllm" and len(e.benchmarks) == 1
+    assert e.bangla_set is not None and e.bangla_set.name == "bangla_set.jsonl"
+
+
+def test_eval_defaults_without_section(tmp_path):
+    e = load_config(write(tmp_path)).eval
+    assert e.benchmarks == [] and e.gate.max_drop_points == 2.0
+
+
+def test_benchmark_must_be_decontaminated(tmp_path):
+    with pytest.raises(ConfigError, match="eval_sets"):
+        load_config(write(tmp_path, extra=EVAL % ("o/other", "")))
+
+
+def test_unknown_eval_model_rejected(tmp_path):
+    with pytest.raises(ConfigError, match="eval.models"):
+        load_config(write(tmp_path, extra=EVAL % ("o/he", "models: [base, big]")))
+
+
+@pytest.mark.parametrize("extra,match", [("engine: tpu", "eval.engine"), ("chunk_size: 0", "eval.chunk_size"),
+                                         ("gate: {reference_min_pass: 0}", "reference_min_pass")])
+def test_eval_rejects_bad_values(tmp_path, extra, match):
+    with pytest.raises(ConfigError, match=match):
+        load_config(write(tmp_path, extra=EVAL % ("o/he", extra)))

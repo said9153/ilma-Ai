@@ -8,7 +8,8 @@ from typing import Any, Literal
 
 import yaml
 
-FORMATS = ("messages", "instruction", "commit", "text", "problem")  # text: শুধু প্রশ্ন, eval set-এর জন্য; problem: test-সহ সমস্যা
+FORMATS = ("messages", "instruction", "commit", "text", "problem", "benchmark")
+# text: শুধু প্রশ্ন, eval set-এর জন্য; problem: test-সহ সমস্যা; benchmark: মূল্যায়নের test-সহ প্রশ্ন
 
 
 class ConfigError(ValueError):
@@ -162,6 +163,41 @@ class DpoConfig:
 
 
 @dataclass(frozen=True)
+class GateConfig:
+    """release gate: নতুন মডেল base-এর চেয়ে ভালো না হলে export থামে।"""
+    max_drop_points: float = 2.0   # কোনো সারি (benchmark × ভাষা, বা bangla) এর বেশি পয়েন্ট কমতে পারবে না
+    min_avg_gain: float = 0.0      # গড় score base-এর চেয়ে এর বেশি বাড়তে হবে
+    max_loss_increase: float = 0.05  # test নেই এমন ভাষায় loss এর বেশি (nats) বাড়তে পারবে না
+    min_loss_rows: int = 20
+    min_problems: int = 20         # এর কম সমস্যার সারি মাপা হয় না
+    reference_min_pass: float = 0.95  # benchmark-এর নিজের সমাধান এর কম pass করলে harness ভাঙা
+
+
+BANGLA_SET = Path(__file__).parent / "eval" / "bangla_set.jsonl"
+
+
+@dataclass(frozen=True)
+class EvalConfig:
+    benchmarks: list[DatasetSpec] = field(default_factory=list)
+    models: list[str] = field(default_factory=lambda: ["base", "sft", "dpo"])
+    max_problems: int | None = None  # প্রতি সারিতে
+    max_tokens: int = 1024
+    engine: str = "vllm"
+    tensor_parallel_size: int = 1
+    max_model_len: int = 4096
+    gpu_memory_utilization: float = 0.9
+    chunk_size: int = 256
+    bangla_set: Path | None = BANGLA_SET
+    loss_max_rows: int = 200
+    loss_batch_size: int = 4
+    gate: GateConfig = field(default_factory=GateConfig)
+    seed: int = 1234
+
+
+EVAL_MODELS = ("base", "sft", "dpo")
+
+
+@dataclass(frozen=True)
 class Config:
     name: str
     base_model: str
@@ -177,6 +213,7 @@ class Config:
     problems: ProblemsConfig = field(default_factory=ProblemsConfig)
     sample: SampleConfig = field(default_factory=SampleConfig)
     dpo: DpoConfig = field(default_factory=DpoConfig)
+    eval: EvalConfig = field(default_factory=EvalConfig)
 
 
 def _require(d: dict, key: str, where: str) -> Any:
@@ -245,6 +282,46 @@ def _problems(raw: Any) -> ProblemsConfig:
             raise ConfigError(f"problems.{key} must be >= 1, got {getattr(cfg, key)}")
     if cfg.max_model_len < 256 or not 0 < cfg.gpu_memory_utilization <= 1:
         raise ConfigError("problems.max_model_len must be >= 256 and problems.gpu_memory_utilization in (0, 1]")
+    return cfg
+
+
+def _eval(raw: Any, eval_sets: list[DatasetSpec], base: Path) -> EvalConfig:
+    raw = dict(raw or {}) if isinstance(raw, dict) or raw is None else raw
+    if not isinstance(raw, dict):
+        raise ConfigError("eval must be a mapping")
+    benchmarks = []
+    decontaminated = {s.hf_id for s in eval_sets}
+    for i, d in enumerate(raw.pop("benchmarks", None) or []):
+        spec = _dataset(d, f"eval.benchmarks[{i}]")
+        if spec.format != "benchmark":
+            raise ConfigError(f"eval.benchmarks[{i}]: needs format: benchmark, got '{spec.format}'")
+        if spec.hf_id not in decontaminated:
+            # না থাকলে এই প্রশ্নগুলো ট্রেনিং ডেটা থেকে বাদ যেত না, আর score মিথ্যা বড় দেখাত
+            raise ConfigError(f"eval.benchmarks[{i}]: {spec.hf_id} must also be listed in eval_sets "
+                              f"so it is kept out of training")
+        benchmarks.append(spec)
+    gate = _sub(GateConfig, raw.pop("gate", None), "eval.gate")
+    if "bangla_set" in raw and raw["bangla_set"] is not None:
+        p = Path(raw["bangla_set"])
+        raw["bangla_set"] = p if p.is_absolute() else (base / p).resolve()
+    cfg = _sub(EvalConfig, {**raw, "benchmarks": benchmarks, "gate": gate}, "eval")
+    if not cfg.models or any(m not in EVAL_MODELS for m in cfg.models):
+        raise ConfigError(f"eval.models must be a non-empty list from {list(EVAL_MODELS)}, got {cfg.models}")
+    if cfg.engine not in ("vllm", "hf"):
+        raise ConfigError(f"eval.engine must be 'vllm' or 'hf', got '{cfg.engine}'")
+    for key in ("max_tokens", "tensor_parallel_size", "chunk_size", "loss_max_rows", "loss_batch_size"):
+        if getattr(cfg, key) < 1:
+            raise ConfigError(f"eval.{key} must be >= 1, got {getattr(cfg, key)}")
+    if cfg.max_problems is not None and cfg.max_problems < 1:
+        raise ConfigError(f"eval.max_problems must be >= 1 or null, got {cfg.max_problems}")
+    if cfg.max_model_len < 256 or not 0 < cfg.gpu_memory_utilization <= 1:
+        raise ConfigError("eval.max_model_len must be >= 256 and eval.gpu_memory_utilization in (0, 1]")
+    if not 0 < gate.reference_min_pass <= 1:
+        raise ConfigError(f"eval.gate.reference_min_pass must be in (0, 1], got {gate.reference_min_pass}")
+    if gate.max_drop_points < 0 or gate.max_loss_increase < 0:
+        raise ConfigError("eval.gate.max_drop_points and max_loss_increase must be >= 0")
+    if gate.min_loss_rows < 1 or gate.min_problems < 1:
+        raise ConfigError("eval.gate.min_loss_rows and min_problems must be >= 1")
     return cfg
 
 
@@ -347,12 +424,13 @@ def load_config(path: str | Path) -> Config:
     if not work_dir.is_absolute():
         work_dir = (path.parent / work_dir).resolve()
 
+    eval_sets = [_dataset(d, f"eval_sets[{i}]") for i, d in enumerate(raw.get("eval_sets") or [])]
     return Config(
         name=str(raw["name"]),
         base_model=str(raw["base_model"]),
         work_dir=work_dir,
         datasets=[_dataset(d, f"datasets[{i}]") for i, d in enumerate(raw.get("datasets") or [])],
-        eval_sets=[_dataset(d, f"eval_sets[{i}]") for i, d in enumerate(raw.get("eval_sets") or [])],
+        eval_sets=eval_sets,
         clean=clean,
         mix=mix,
         system_prompt=str(raw["system_prompt"]),
@@ -362,4 +440,5 @@ def load_config(path: str | Path) -> Config:
         problems=problems,
         sample=sample,
         dpo=dpo,
+        eval=_eval(raw.get("eval"), eval_sets, path.parent),
     )
