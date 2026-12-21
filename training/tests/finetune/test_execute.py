@@ -29,7 +29,8 @@ class FakeBackend:
         if self.raise_on and len(self.programs) == self.raise_on:
             raise RuntimeError("boom")
         status = "fail" if "FAIL" in program else "error" if "ERROR" in program else "pass"
-        return RunResult(status, 0 if status == "pass" else 1, "out", "err", 0.1)
+        # pass হলে প্রোগ্রামের লেখা stdout-এ, তাই test শেষের চিহ্নও থাকে (আসল প্রোগ্রাম সেটা print করত)
+        return RunResult(status, 0 if status == "pass" else 1, program if status == "pass" else "out", "err", 0.1)
 
 
 SAMPLES = [
@@ -67,7 +68,11 @@ def test_statuses_recorded(cfg):
 def test_program_is_code_plus_tests(cfg):
     fake = FakeBackend()
     stage.run_execute(cfg([sample(1)]), fake)
-    assert fake.programs == [assemble("python", "x = 1", "assert x == 1")]
+    [files] = fake.programs
+    plain = assemble("python", "x = 1", "assert x == 1")
+    assert files["solution.py"] == plain["solution.py"]
+    assert files["main.py"].startswith(plain["main.py"])
+    assert files["main.py"].rstrip().splitlines()[-1].startswith('print("ILMA-TESTS-DONE-')
 
 
 def test_error_is_not_fail(cfg):

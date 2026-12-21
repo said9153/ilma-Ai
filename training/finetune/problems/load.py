@@ -15,7 +15,7 @@ from finetune.data.pipeline import EmptyStageError
 from finetune.data.sources import Loader, iter_examples, iter_rows
 from finetune.problems.schema import Problem
 from finetune.sandbox.backend import Backend
-from finetune.sandbox.harness import assemble
+from finetune.sandbox.harness import run_tests
 from finetune.sandbox.runners import RUNNERS
 
 log = logging.getLogger(__name__)
@@ -94,14 +94,19 @@ def load_python_problems(cfg: Config, loader: Loader, fetch_license: Callable[[s
     # ৩. reference থাকলে চালিয়ে দেখা: ঠিক সমাধান test পাস না করলে test-ই ভুল
     runner = RUNNERS["python"]
 
-    def ok(p: Problem) -> bool:
+    def check(p: Problem) -> str:
         if p.reference is None:
-            return True
-        return backend.run(runner, assemble("python", p.reference, p.tests)).status == "pass"
+            return "pass"
+        return run_tests(backend, runner, p.reference, p.tests).status
 
     with ThreadPoolExecutor(max_workers=cfg.sandbox.workers) as pool:
-        verdicts = list(pool.map(ok, candidates))
-    kept = [p for p, good in zip(candidates, verdicts) if good]
+        statuses = list(pool.map(check, candidates))
+    errors = statuses.count("error")
+    if errors:
+        # চুপচাপ বাদ দিলে আর কখনো ফিরে আসত না; থামলে আবার চালালে সব আবার যাচাই হয়
+        raise RuntimeError(f"sandbox errors while checking {errors} of {len(candidates)} Python problems "
+                           f"(is Docker running?): nothing was written, run the stage again")
+    kept = [p for p, status in zip(candidates, statuses) if status == "pass"]
     report = LoadReport(loaded=loaded, malformed=malformed, contaminated=contaminated, duplicates=duplicates,
                         failed_check=len(candidates) - len(kept), kept=len(kept))
     log.info("problems: %s", report)

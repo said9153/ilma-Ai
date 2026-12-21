@@ -7,9 +7,11 @@
 
 from __future__ import annotations
 
+import dataclasses
 import re
+import secrets
 
-from finetune.sandbox.runners import RUNNERS
+from finetune.sandbox.runners import RUNNERS, Runner
 
 # একটা ফাইলেই কোড + test, কারণ এসব ভাষায় উপরের স্তরের কোড শুধু চলে যায়, main-এর ঝামেলা নেই
 _APPEND = {"javascript": "main.js", "typescript": "main.ts", "ruby": "main.rb", "perl": "main.pl",
@@ -33,10 +35,25 @@ def _php(code: str) -> str:
     return code
 
 
-def assemble(language: str, code: str, tests: str) -> dict[str, str]:
-    """চালানোর ফাইলগুলো: নাম → লেখা। runner নেই এমন ভাষায় KeyError।"""
+# test শেষ হলে এই লাইন একটা নতুন চিহ্ন print করে। এসব ভাষায় উত্তরের উপরের স্তরের কোড test-এর আগে চলে,
+# তাই উত্তর `exit 0` দিয়ে test না চালিয়েই বেরিয়ে গেলেও exit code 0 হতো; চিহ্ন না থাকলে তা pass না।
+# বাকি ভাষায় test নিজেই main (বা test runner), উত্তরের কোড আগে চলে না, তাই চিহ্ন লাগে না।
+_MARKER_LINE = {"python": 'print("{m}")', "javascript": 'console.log("{m}");', "typescript": 'console.log("{m}");',
+                "ruby": 'puts "{m}"', "perl": 'print "{m}\\n";', "r": 'cat("{m}\\n")', "julia": 'println("{m}")',
+                "swift": 'print("{m}")', "shell": 'echo "{m}"', "php": 'echo "{m}\\n";'}
+
+
+def needs_marker(language: str) -> bool:
+    return language in _MARKER_LINE
+
+
+def assemble(language: str, code: str, tests: str, marker: str | None = None) -> dict[str, str]:
+    """চালানোর ফাইলগুলো: নাম → লেখা। runner নেই এমন ভাষায় KeyError।
+    marker দিলে (যেসব ভাষায় লাগে) test-এর পরে সেটা print করার লাইন যোগ হয়।"""
     if language not in RUNNERS:
         raise KeyError(language)
+    if marker and language in _MARKER_LINE:
+        tests = tests.rstrip() + "\n" + _MARKER_LINE[language].format(m=marker)
     if language in _APPEND:
         return {_APPEND[language]: _join(code, tests)}
     if language == "python":
@@ -65,6 +82,26 @@ def assemble(language: str, code: str, tests: str) -> dict[str, str]:
     if language == "dart":
         return {"solution.dart": code.strip() + "\n", "main.dart": "import 'solution.dart' hide main;\n\n" + tests.strip() + "\n"}
     raise KeyError(language)
+
+
+def run_tests(backend, runner: Runner, code: str, tests: str):
+    """উত্তর আর test একসাথে চালিয়ে RunResult। exit 0 হলেও test শেষের চিহ্ন না এলে "fail"।"""
+    marker = f"ILMA-TESTS-DONE-{secrets.token_hex(8)}"
+    result = backend.run(runner, assemble(runner.language, code, tests, marker))
+    if result.status == "pass" and needs_marker(runner.language) and marker not in result.stdout:
+        return dataclasses.replace(result, status="fail")
+    return result
+
+
+# খালি test: শুধু দেখা যে কোড compile হয় আর চলে (উপরের স্তরে crash বা exit না করে)
+NOOP_TESTS = {"java": "public class Main {\n    public static void main(String[] args) {}\n}",
+              "c": "int main(void) { return 0; }", "c++": "int main() { return 0; }",
+              "c#": "class IlmaTests {\n    static void Main() {}\n}", "go": "package main",
+              "dart": "void main() {}"}
+
+
+def noop_tests(language: str) -> str:
+    return NOOP_TESTS.get(language, "")
 
 
 # মানুষের কাছে ভাষার নাম, আর কোড ব্লকে কোন tag লেখা হবে

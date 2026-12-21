@@ -11,7 +11,7 @@ import re
 from finetune.data.quality import extract_code_blocks
 from finetune.problems.schema import Problem
 from finetune.sandbox.backend import Backend
-from finetune.sandbox.harness import DISPLAY_NAMES, assemble, fence_tag
+from finetune.sandbox.harness import DISPLAY_NAMES, fence_tag, noop_tests, run_tests
 from finetune.sandbox.runners import RUNNERS
 
 SECTIONS = ("task", "signature", "tests", "solution", "wrong")
@@ -118,14 +118,24 @@ def parse_translation(reply: str) -> dict[str, str] | None:
 
 
 def check_translation(problem: Problem, language: str, parts: dict[str, str], backend: Backend) -> str | None:
-    """গ্রহণ করলে None, না হলে কারণ।"""
+    """গ্রহণ করলে None, না হলে কারণ। "sandbox_error" মানে Docker-এর সমস্যা, অনুবাদের দোষ না: আবার চেষ্টা করা যায়।"""
     runner = RUNNERS[language]
-    ref = backend.run(runner, assemble(language, parts["solution"], parts["tests"]))
+    ref = run_tests(backend, runner, parts["solution"], parts["tests"])
+    if ref.status == "error":
+        return "sandbox_error"
     if ref.status != "pass":
         return "reference_failed"
-    wrong = backend.run(runner, assemble(language, parts["wrong"], parts["tests"]))
+    wrong = run_tests(backend, runner, parts["wrong"], parts["tests"])
+    if wrong.status == "error":
+        return "sandbox_error"
     if wrong.status == "pass":
         return "wrong_passed"
     if wrong.status != "fail":
         return "wrong_not_fail"
+    # ভুল সমাধান compile না হলে বা চালাতেই crash করলে "fail" প্রমাণ করে না যে test কিছু যাচাই করে
+    alone = run_tests(backend, runner, parts["wrong"], noop_tests(language))
+    if alone.status == "error":
+        return "sandbox_error"
+    if alone.status != "pass":
+        return "wrong_broken"
     return None

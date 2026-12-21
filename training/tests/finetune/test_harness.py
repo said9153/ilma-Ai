@@ -81,3 +81,65 @@ def test_chat_answer_passes_docker(lang):
     code = extract_code(CHAT_CASES[lang], lang)
     r = B.DockerBackend(SandboxConfig()).run(RUNNERS[lang], assemble(lang, code, CASES[lang][1]))
     assert r.status == "pass", r.stdout + r.stderr
+
+
+# ভুল উত্তর যদি test চলার আগেই exit 0 দিয়ে বেরিয়ে যায়, তা pass হওয়া চলবে না (review I1)
+EARLY_EXIT = {
+    "python": "import sys\ndef add(a, b):\n    return a - b\nsys.exit(0)",
+    "shell": "add() { echo $(( $1 - $2 )); }\nexit 0",
+    "javascript": "function add(a, b) { return a - b; }\nprocess.exit(0);",
+    "ruby": "def add(a, b)\n  a - b\nend\nexit 0",
+    "perl": "sub add { my ($x, $y) = @_; return $x - $y; }\nexit 0;",
+    "php": "<?php\nfunction add($a, $b) { return $a - $b; }\nexit(0);",
+}
+
+
+def _local_or_skip(monkeypatch, lang):
+    tool = RUNNERS[lang].command.split()[0]
+    if not shutil.which(tool):
+        pytest.skip(f"{tool} not installed here")
+    monkeypatch.setenv("ILMA_UNSAFE_LOCAL_SANDBOX", "1")
+    return B.LocalBackend(SandboxConfig(backend="local", timeout_s=20))
+
+
+@pytest.mark.parametrize("lang", sorted(EARLY_EXIT))
+def test_early_exit_answer_fails(monkeypatch, lang):
+    from finetune.sandbox.harness import run_tests
+    local = _local_or_skip(monkeypatch, lang)
+    r = run_tests(local, RUNNERS[lang], EARLY_EXIT[lang], CASES[lang][1])
+    assert r.status == "fail", r.stdout + r.stderr
+
+
+@pytest.mark.parametrize("lang", sorted(CASES))
+def test_run_tests_grades_cases(monkeypatch, lang):
+    from finetune.sandbox.harness import run_tests
+    local = _local_or_skip(monkeypatch, lang)
+    code, good, bad = CASES[lang]
+    assert run_tests(local, RUNNERS[lang], code, good).status == "pass"
+    assert run_tests(local, RUNNERS[lang], code, bad).status == "fail"
+
+
+def test_marker_is_new_each_run():
+    from finetune.sandbox.backend import RunResult
+    from finetune.sandbox.harness import run_tests
+    seen = []
+
+    class Echo:
+        def run(self, runner, files):
+            seen.append(files["main.py"])
+            return RunResult("pass", 0, "\n".join(files.values()), "", 0.01)
+    for _ in range(2):
+        assert run_tests(Echo(), RUNNERS["python"], "x = 1", "assert x").status == "pass"
+    assert seen[0] != seen[1]
+
+
+def test_pass_without_marker_is_fail():
+    from finetune.sandbox.backend import RunResult
+    from finetune.sandbox.harness import run_tests
+
+    class Silent:
+        def run(self, runner, files):
+            return RunResult("pass", 0, "", "", 0.01)
+    assert run_tests(Silent(), RUNNERS["python"], "x = 1", "assert x").status == "fail"
+    # Java/C-এর মতো ভাষায় test নিজেই main, তাই marker লাগে না
+    assert run_tests(Silent(), RUNNERS["java"], "class Solution {}", "public class Main {}").status == "pass"

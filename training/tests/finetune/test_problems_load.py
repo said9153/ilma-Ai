@@ -26,7 +26,9 @@ class FakeBackend:
     def run(self, runner, files):
         self.calls.append(files)
         text = "\n".join(files.values())
-        return RunResult("fail" if "BROKEN" in text else "pass", 0, "", "", 0.01)
+        if "DOCKERDOWN" in text:
+            return RunResult("error", 125, "", "docker", 0.01)
+        return RunResult("fail", 1, "", "", 0.01) if "BROKEN" in text else RunResult("pass", 0, text, "", 0.01)
 
 
 def rows():
@@ -125,3 +127,12 @@ def test_load_empty_eval_set_raises(cfg):
 
     with pytest.raises(EmptyStageError, match="eval set 'he'"):
         load_python_problems(cfg, no_eval, ok_license, FakeBackend())
+
+
+def test_load_sandbox_error_aborts(cfg):
+    # Docker বন্ধ থাকলে সমস্যা চুপচাপ বাদ না দিয়ে থামে, যাতে আবার চালালে সব আবার যাচাই হয় (review I2)
+    class Down(FakeBackend):
+        def run(self, runner, files):
+            return RunResult("error", 125, "", "docker", 0.01)
+    with pytest.raises(RuntimeError, match="sandbox"):
+        load_python_problems(cfg, loader, ok_license, Down())

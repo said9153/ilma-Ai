@@ -33,6 +33,7 @@ class ProblemsReport:
     translated: dict[str, int]
     rejected: dict[str, dict[str, int]]
     done_before: int
+    sandbox_errors: int = 0  # এই রানে Docker-এর সমস্যায় যাচাই হয়নি; লেখা হয়নি, পরের রানে আবার চেষ্টা হবে
 
 
 def _base(problem_id: str) -> str:
@@ -63,6 +64,8 @@ def _report_md(report: ProblemsReport, languages: list[str]) -> str:
     for lang in languages:
         rej = report.rejected.get(lang, {})
         lines.append(f"| {lang} | {report.translated.get(lang, 0)} | " + " | ".join(str(rej.get(r, 0)) for r in reasons) + " |")
+    if report.sandbox_errors:
+        lines += ["", f"sandbox error-এ যাচাই হয়নি: {report.sandbox_errors} (লেখা হয়নি, আবার চালালে চেষ্টা হবে)"]
     return "\n".join(lines) + "\n"
 
 
@@ -99,6 +102,7 @@ def run_problems(cfg: Config, loader: Loader, fetch_license: Callable[[str], obj
                 jobs.append((p, lang))
     log.info("problems: %d Python problems, %d translations to do, %d done before", len(python), len(jobs), done_before)
 
+    sandbox_errors = 0
     for start in range(0, len(jobs), pc.chunk_size):
         chunk = jobs[start:start + pc.chunk_size]
         replies = generate([translation_messages(p, lang) for p, lang in chunk], 1)
@@ -116,9 +120,11 @@ def run_problems(cfg: Config, loader: Loader, fetch_license: Callable[[str], obj
 
         with ThreadPoolExecutor(max_workers=cfg.sandbox.workers) as pool:
             verdicts = list(pool.map(judge, zip(chunk, [r[0] for r in replies])))
-        kept, rejected = [], []
+        kept, rejected, errors = [], [], 0
         for tid, lang, p, parts, reason in verdicts:
-            if reason is None:
+            if reason == "sandbox_error":
+                errors += 1
+            elif reason is None:
                 kept.append(Problem(id=tid, source=p.source, language=lang, prompt=parts["task"], tests=parts["tests"],
                                     entry_point=None, signature=parts["signature"], reference=parts["solution"],
                                     origin=p.id))
@@ -126,6 +132,12 @@ def run_problems(cfg: Config, loader: Loader, fetch_license: Callable[[str], obj
                 rejected.append({"id": tid, "language": lang, "origin": p.id, "reason": reason})
         append_problems(path, kept)
         _append_rejected(rejected_path, rejected)
+        sandbox_errors += errors
+        if errors:
+            log.warning("problems: %d translation checks hit a sandbox error; they will be retried on the next run", errors)
+        if errors * 2 > len(chunk):
+            raise RuntimeError(f"sandbox errors in {errors} of {len(chunk)} translation checks (is Docker running?): "
+                               f"they were not recorded, run the stage again to retry them")
         log.info("problems: %d/%d translations checked", min(start + pc.chunk_size, len(jobs)), len(jobs))
 
     final = read_problems(path)
@@ -137,9 +149,10 @@ def run_problems(cfg: Config, loader: Loader, fetch_license: Callable[[str], obj
     for r in _read_rejected(rejected_path):
         reasons[r["language"]][r["reason"]] += 1
     report = ProblemsReport(python=load_report, translated=translated,
-                            rejected={lang: dict(reasons[lang]) for lang in pc.languages}, done_before=done_before)
+                            rejected={lang: dict(reasons[lang]) for lang in pc.languages}, done_before=done_before,
+                            sandbox_errors=sandbox_errors)
     (out_dir / "report.json").write_text(json.dumps(
         {"python": asdict(load_report) if load_report else None, "translated": translated,
-         "rejected": report.rejected, "done_before": done_before}, ensure_ascii=False, indent=2), encoding="utf-8")
+         "rejected": report.rejected, "done_before": done_before, "sandbox_errors": sandbox_errors}, ensure_ascii=False, indent=2), encoding="utf-8")
     (out_dir / "report.md").write_text(_report_md(report, pc.languages), encoding="utf-8")
     return report

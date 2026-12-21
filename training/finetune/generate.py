@@ -11,6 +11,14 @@ from typing import Callable
 ChatGenerate = Callable[[list[list[dict]], int], list[list["str | None"]]]
 
 
+def prompt_fits(tokenizer, conversation: list[dict], *, max_model_len: int, max_tokens: int) -> bool:
+    """prompt আর পুরো উত্তর মিলে max_model_len-এ ধরে কি না। না ধরলে vLLM পুরো batch-এ error দেয়।"""
+    ids = tokenizer.apply_chat_template(conversation, add_generation_prompt=True, tokenize=True)
+    if isinstance(ids, dict) or hasattr(ids, "keys"):
+        ids = ids["input_ids"]
+    return len(ids) + max_tokens <= max_model_len
+
+
 def vllm_chat(model: str, *, adapter: Path | None, lora_rank: int, temperature: float, top_p: float,
               max_tokens: int, tensor_parallel_size: int, max_model_len: int, gpu_memory_utilization: float,
               seed: int) -> ChatGenerate:
@@ -26,10 +34,20 @@ def vllm_chat(model: str, *, adapter: Path | None, lora_rank: int, temperature: 
         from vllm.lora.request import LoRARequest
         lora = LoRARequest("ilma", 1, str(adapter))
 
+    tokenizer = llm.get_tokenizer()
+
     def generate(conversations: list[list[dict]], n: int) -> list[list[str | None]]:
         params = SamplingParams(n=n, temperature=temperature, top_p=top_p, max_tokens=max_tokens, seed=seed)
+        # বেশি লম্বা prompt বাদ (উত্তর None, মানে "কাটা পড়েছে"), নইলে একটার জন্য পুরো chunk প্রতিবার আটকে যেত
+        fits = [prompt_fits(tokenizer, c, max_model_len=max_model_len, max_tokens=max_tokens) for c in conversations]
+        outputs = iter(llm.chat([c for c, ok in zip(conversations, fits) if ok], params, lora_request=lora)
+                       if any(fits) else [])
         results = []
-        for o in llm.chat(conversations, params, lora_request=lora):
+        for ok in fits:
+            if not ok:
+                results.append([None] * n)
+                continue
+            o = next(outputs)
             results.append([None if c.finish_reason == "length" else c.text for c in o.outputs])
         return results
 

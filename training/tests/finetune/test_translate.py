@@ -22,16 +22,17 @@ def reply(task="Write a function add(a, b) that returns a + b.", sig="function a
 
 
 class MarkerBackend:
-    """REFFAIL থাকলে fail, WRONGPASS থাকলে pass, WRONGERR থাকলে error; না হলে: wrong (`a - b`) fail, বাকি pass।"""
+    """REFFAIL থাকলে fail, *ERR থাকলে error, WRONGBROKEN থাকলে সবসময় fail (compile হয় না), WRONGPASS থাকলে pass;
+    না হলে: wrong (`a - b`) আসল test-এ fail, test ছাড়া (খালি test) pass। pass হলে ফাইলের লেখা stdout-এ, তাই marker থাকে।"""
 
     def run(self, runner, files):
         text = "\n".join(files.values())
-        if "REFFAIL" in text:
+        if "REFFAIL" in text or "WRONGBROKEN" in text:
             return RunResult("fail", 1, "", "", 0.01)
-        if "WRONGERR" in text:
+        if "ERR" in text:
             return RunResult("error", 125, "", "docker", 0.01)
-        if "WRONGPASS" in text or "a - b" not in text:
-            return RunResult("pass", 0, "", "", 0.01)
+        if "WRONGPASS" in text or "a - b" not in text or "add(1, 2)" not in text:
+            return RunResult("pass", 0, text, "", 0.01)
         return RunResult("fail", 1, "", "", 0.01)
 
 
@@ -68,9 +69,18 @@ def test_check_rejects_wrong_passed():
     assert check_translation(PY, "javascript", parts, MarkerBackend()) == "wrong_passed"
 
 
-def test_check_rejects_wrong_error():
-    parts = parse_translation(reply(wrong="function add(a, b) { return a - b; } // WRONGERR"))
-    assert check_translation(PY, "javascript", parts, MarkerBackend()) == "wrong_not_fail"
+def test_check_sandbox_error_is_its_own_reason():
+    # Docker-এর সমস্যা উত্তরের দোষ না (review I2)
+    for kw in ({"wrong": "function add(a, b) { return a - b; } // WRONGERR"},
+               {"sol": "function add(a, b) { return a + b; } // REFERR"}):
+        parts = parse_translation(reply(**kw))
+        assert check_translation(PY, "javascript", parts, MarkerBackend()) == "sandbox_error"
+
+
+def test_check_rejects_wrong_that_does_not_compile():
+    # ভুল সমাধান compile-ই না হলে "fail" প্রমাণ করে না যে test কিছু যাচাই করে (review I3)
+    parts = parse_translation(reply(wrong="function add(a, b) { return a - b } } // WRONGBROKEN"))
+    assert check_translation(PY, "javascript", parts, MarkerBackend()) == "wrong_broken"
 
 
 SETS = """
@@ -205,3 +215,58 @@ def test_hf_chat_tiny_returns_n():
     out = gen([[{"role": "user", "content": "hi"}], [{"role": "user", "content": "yo"}]], 3)
     assert len(out) == 2 and all(len(o) == 3 for o in out)
     assert all(x is None or isinstance(x, str) for o in out for x in o)
+
+
+class DownBackend(MarkerBackend):
+    """Python যাচাই ঠিক চলে, তারপর অনুবাদ যাচাইয়ের সময় Docker বন্ধ।"""
+
+    def run(self, runner, files):
+        if runner.language != "python":
+            return RunResult("error", 125, "", "Cannot connect to the Docker daemon", 0.01)
+        return super().run(runner, files)
+
+
+def test_sandbox_down_aborts_and_is_retried(cfg):
+    c = cfg
+    with pytest.raises(RuntimeError, match="sandbox"):
+        stage.run_problems(c, loader, lic, DownBackend(), FakeGenerate())
+    rejected = c.work_dir / "problems" / "rejected.jsonl"
+    assert not rejected.exists() or "sandbox_error" not in rejected.read_text()
+    report = stage.run_problems(c, loader, lic, MarkerBackend(), FakeGenerate())
+    assert report.translated == {"javascript": 3, "ruby": 3}
+
+
+def test_single_sandbox_error_not_recorded(cfg):
+    import threading
+
+    class OneErr(MarkerBackend):
+        def __init__(self):
+            self.failed, self.lock = False, threading.Lock()
+
+        def run(self, runner, files):
+            with self.lock:
+                first = runner.language == "ruby" and not self.failed
+                self.failed = self.failed or first
+            if first:
+                return RunResult("error", 125, "", "docker", 0.01)
+            return super().run(runner, files)
+    c = cfg
+    report = stage.run_problems(c, loader, lic, OneErr(), FakeGenerate())
+    assert report.sandbox_errors == 1
+    assert "sandbox_error" not in (c.work_dir / "problems" / "rejected.jsonl").read_text()
+    again = stage.run_problems(c, loader, lic, MarkerBackend(), FakeGenerate())
+    assert again.translated["ruby"] == 3
+
+
+def test_prompt_fits_counts_tokens():
+    pytest.importorskip("transformers")
+    from finetune.generate import prompt_fits
+    from finetune.tiny_model import build_tiny
+    _, tok = build_tiny(0)
+    short = [{"role": "user", "content": "hi"}]
+    long = [{"role": "user", "content": "word " * 5000}]
+    assert prompt_fits(tok, short, max_model_len=512, max_tokens=16)
+    assert not prompt_fits(tok, long, max_model_len=512, max_tokens=16)
+    # উত্তরের জায়গাও লাগে
+    n = len(tok.apply_chat_template(short, add_generation_prompt=True, tokenize=True))
+    assert not prompt_fits(tok, short, max_model_len=n + 15, max_tokens=16)
