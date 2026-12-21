@@ -30,6 +30,9 @@ _GROUPS: dict[str, tuple[str, ...]] = {
     "stylus": ("styl",), "postscript": ("ps",), "forth": (), "q": ("kdb",), "sed": (),
 }
 
+# কোড না, এমন tag: এগুলো দিয়ে ভাষা ঠিক হয় না
+NON_CODE = frozenset({"text", "txt", "plaintext", "plain", "output", "none", "nohighlight", "log"})
+
 ALIASES: dict[str, str] = {}
 for _name, _aliases in _GROUPS.items():
     ALIASES[_name] = _name
@@ -42,4 +45,6 @@ def canonical(name: str | None) -> str | None:
     if not name or not name.strip():
         return None
     key = name.strip().lower()
+    if key in NON_CODE:
+        return None
     return ALIASES.get(key, key)

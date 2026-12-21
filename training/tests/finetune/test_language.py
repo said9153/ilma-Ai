@@ -29,3 +29,8 @@ def test_unknown_tag_kept_lowercase():
 def test_aliases_cover_many_languages():
     assert len(set(ALIASES.values())) >= 80
     assert canonical("TS") == "typescript" and canonical("cs") == "c#" and canonical(None) is None
+
+
+def test_non_code_tags_ignored():
+    assert canonical("text") is None and canonical("Output") is None
+    assert detect_language(ex("```text\nhello\n```\n```rust\nfn main() {}\n```")) == "rust"
