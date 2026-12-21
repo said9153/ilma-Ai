@@ -65,7 +65,7 @@ def docker_command(runner: Runner, src_dir: Path, name: str, cfg: SandboxConfig)
         "--network", "none",
         "--user", "65534:65534",
         "--read-only",
-        "--tmpfs", f"/tmp:rw,exec,nosuid,size={cfg.tmpfs_mb}m",
+        "--tmpfs", f"/tmp:rw,exec,nosuid,size={cfg.tmpfs_mb}m,mode=1777",  # mode না দিলে nobody লিখতে পারে না
         "--cap-drop", "ALL",
         "--security-opt", "no-new-privileges",
         "--memory", f"{cfg.memory_mb}m",
@@ -77,7 +77,8 @@ def docker_command(runner: Runner, src_dir: Path, name: str, cfg: SandboxConfig)
     ]
     for key, value in runner.env.items():
         argv += ["-e", f"{key}={value}"]
-    script = f"mkdir -p {WORK} && cp -r /src/. {WORK}/ && cd {WORK} && {runner.command}"
+    # ফাইল কপি ব্যর্থ হলে exit 125: এটা পরিকাঠামোর সমস্যা (error), মডেলের ভুল (fail) নয়
+    script = f"{{ mkdir -p {WORK} && cp -r /src/. {WORK}/; }} || exit 125; cd {WORK} && {runner.command}"
     return argv + [image_ref(runner, cfg.registry), "sh", "-c", script]
 
 

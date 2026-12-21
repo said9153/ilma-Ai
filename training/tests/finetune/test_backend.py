@@ -196,3 +196,17 @@ def test_src_dir_readable_by_nobody(monkeypatch):
     monkeypatch.setattr(B.subprocess, "run", fake_run)
     B.DockerBackend(SandboxConfig()).run(RUNNERS["python"], "print(1)\n")
     assert seen == {"dir": "0o755", "file": "0o644"}
+
+
+def test_tmpfs_writable_by_nobody(tmp_path):
+    # tmpfs-এর mode না দিলে image-এর /tmp-এর অনুমতি থেকে যায়, তখন nobody লিখতে পারে না
+    argv = B.docker_command(RUNNERS["python"], tmp_path, "n", SandboxConfig())
+    assert argv[argv.index("--tmpfs") + 1] == "/tmp:rw,exec,nosuid,size=256m,mode=1777"
+
+
+def test_setup_failure_is_error_not_fail(monkeypatch):
+    # ফাইল কপি করতেই না পারলে সেটা পরিকাঠামোর সমস্যা: exit 125 → error
+    argv = B.docker_command(RUNNERS["python"], Path("/x"), "n", SandboxConfig())
+    script = argv[-1]
+    assert script.startswith("{ mkdir -p /tmp/work && cp -r /src/. /tmp/work/; } || exit 125;")
+    assert 125 in B.DOCKER_OWN_FAILURES
