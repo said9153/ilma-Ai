@@ -14,8 +14,26 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", required=True, help="YAML config ফাইল")
     args = parser.parse_args(argv)
 
-    print(f"stage '{args.stage}' is not implemented yet", file=sys.stderr)
-    return 2
+    if args.stage != "data":
+        print(f"stage '{args.stage}' is not implemented yet", file=sys.stderr)
+        return 2
+
+    from finetune.config import ConfigError, load_config
+    from finetune.data import pipeline
+    from finetune.data.license import LicenseError
+
+    try:
+        cfg = load_config(args.config)
+        report = pipeline.run_data(cfg, loader=pipeline.hf_loader, fetch_license=pipeline.hf_fetch_license)
+    except (ConfigError, LicenseError, pipeline.EmptyStageError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+
+    for key, value in report.counts.items():
+        print(f"{key:>18}: {value}")
+    print(f"{'train':>18}: {report.train}\n{'val':>18}: {report.val}")
+    print(f"report: {cfg.work_dir / 'data' / 'report.md'}")
+    return 0
 
 
 if __name__ == "__main__":

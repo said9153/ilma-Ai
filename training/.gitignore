@@ -4,3 +4,4 @@ checkpoints/
 data/stdlib/
 __pycache__/
 .tiny_run/
+runs/

@@ -1,0 +1,74 @@
+# Ilma Spark 1.0: Qwen2.5-Coder-1.5B-Instruct-এর ওপর fine-tune
+# GPU মেশিনে চালান:  python -m finetune data --config finetune/configs/spark.yaml
+
+name: spark
+base_model: Qwen/Qwen2.5-Coder-1.5B-Instruct
+work_dir: ../../runs/spark
+
+# সার্ভারের (server/main.py) Code মোডের পরিচয়ের সাথে মিলিয়ে রাখা
+system_prompt: >-
+  You are Ilma Spark in Ilma Code mode: a senior software engineer from the Ilma AI family.
+  Write correct, complete, production-quality code in any programming language, explain it
+  clearly, and answer in the same language the user writes in (Bengali, English, Banglish or any other).
+
+# প্রথম আসল রানে pipeline নিজেই প্রতিটা লাইসেন্স dataset card-এর সাথে মিলিয়ে দেখবে।
+# field-এর নাম ভুল হলে report-এ skipped_malformed বড় দেখাবে।
+datasets:
+  # verify on huggingface.co: license, split, field names
+  - name: opencoder-sft
+    hf_id: OpenCoder-LLM/opc-sft-stage2
+    split: train
+    license: mit
+    format: instruction
+    fields: {instruction: instruction, response: output}
+  # verify on huggingface.co: license, split, field names
+  - name: magicoder-oss
+    hf_id: ise-uiuc/Magicoder-OSS-Instruct-75K
+    split: train
+    license: mit
+    format: instruction
+    fields: {instruction: problem, response: solution}
+  # verify on huggingface.co: license, split, field names
+  - name: commitpackft
+    hf_id: bigcode/commitpackft
+    split: train
+    license: mit
+    format: commit
+    fields: {message: message, old: old_contents, new: new_contents, lang: lang}
+  # verify on huggingface.co: license, split, field names
+  - name: self-oss-instruct
+    hf_id: bigcode/self-oss-instruct-sc2-exec-filter-50k
+    split: train
+    license: odc-by
+    format: instruction
+    fields: {instruction: instruction, response: response}
+
+# এগুলোর প্রশ্ন ট্রেনিং ডেটা থেকে বাদ যাবে, যাতে মূল্যায়নের score সৎ থাকে
+eval_sets:
+  # verify on huggingface.co: license, split, field names
+  - name: humaneval
+    hf_id: openai/openai_humaneval
+    split: test
+    license: mit
+    format: instruction
+    fields: {instruction: prompt, response: canonical_solution}
+  # verify on huggingface.co: license, split, field names
+  - name: mbpp
+    hf_id: google-research-datasets/mbpp
+    split: test
+    license: cc-by-4.0
+    format: instruction
+    fields: {instruction: text, response: code}
+
+clean:
+  min_chars: 20
+  max_chars: 20000
+  minhash_threshold: 0.85
+  contamination_ngram: 13
+
+mix:
+  cap_share: 0.25
+  min_examples: 2000
+  max_repeat: 3
+  val_fraction: 0.01
+  seed: 1234

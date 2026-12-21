@@ -69,7 +69,7 @@ CPU-তে ১৫০০ ধাপ (প্রায় ৬ মিনিট) ট�
 - [x] **ধাপ ১:** শূন্য থেকে Mini GPT (এই ফোল্ডার)
 - [ ] **ধাপ ২:** BPE tokenizer, যাতে শব্দের টুকরো দিয়ে কাজ হয়, অক্ষর দিয়ে না
 - [ ] **ধাপ ৩:** Open-source base model (Qwen2.5-Coder / DeepSeek-Coder) নিজের PC-তে চালানো
-- [ ] **ধাপ ৪:** কোড আর বহুভাষার ডেটা জোগাড় ও পরিষ্কার করা
+- [x] **ধাপ ৪:** কোড আর বহুভাষার ডেটা জোগাড় ও পরিষ্কার করা ([finetune/README.md](finetune/README.md))
 - [ ] **ধাপ ৫:** LoRA দিয়ে fine-tune করে Ilma AI-এর পরিচয় তৈরি
 - [ ] **ধাপ ৬:** Ilma AI Think, মানে reasoning আর RL (কোড চালিয়ে reward)
 - [ ] **ধাপ ৭:** Ilma AI Memory, মানে RAG আর vector database
