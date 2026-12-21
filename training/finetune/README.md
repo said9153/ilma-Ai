@@ -7,9 +7,10 @@ Ilma-র নিজের code মডেল বানানোর pipeline। প
 | `data` | ডেটা নামানো, পরিষ্কার করা, ভাষা অনুযায়ী মেশানো | ✅ তৈরি |
 | `bangla` | কিছু উত্তরের ব্যাখ্যা বাংলায় লেখানো, কোড অপরিবর্তিত | ✅ তৈরি (GPU-তে চালানো বাকি) |
 | `sft` | LoRA দিয়ে instruction training | ✅ তৈরি (GPU-তে চালানো বাকি) |
-| `sample` | মডেলকে দিয়ে প্রতিটা সমস্যার কয়েকটা উত্তর লেখানো | এখনো না |
+| `problems` | test-সহ সমস্যা: Python সেট লোড, তারপর ১৬টা ভাষায় যাচাই করা অনুবাদ | ✅ তৈরি (GPU আর Docker লাগে; চালানো বাকি) |
+| `sample` | মডেলকে দিয়ে প্রতিটা সমস্যার কয়েকটা উত্তর লেখানো | ✅ তৈরি (GPU লাগে; চালানো বাকি) |
 | `execute` | প্রতিটা উত্তর তার test-সহ আলাদা Docker container-এ চালানো | ✅ তৈরি (Docker আছে এমন যেকোনো Linux-এ) |
-| `dpo` | ঠিক আর ভুল উত্তর জোড়া করে শেখানো | এখনো না |
+| `dpo` | ঠিক আর ভুল উত্তর জোড়া করে শেখানো | ✅ তৈরি (GPU লাগে; চালানো বাকি) |
 | `eval` | base মডেলের সাথে score তুলনা | এখনো না |
 | `export` | Ollama মডেল (`ilma-spark:1.0`) | এখনো না |
 
@@ -112,7 +113,7 @@ python -m finetune sft --config finetune/configs/spark.yaml --resume
 python -m finetune execute --config finetune/configs/spark.yaml
 ```
 
-- **পড়ে:** `runs/spark/sample/samples.jsonl`। প্রতিটা সারিতে থাকে `id`, `problem_id`, `language`, `prompt`, `response` (মডেলের উত্তর) আর `tests`। এই ফাইল `sample` ধাপ বানাবে, যা পরের plan-এ আসবে।
+- **পড়ে:** `runs/spark/sample/samples.jsonl`। প্রতিটা সারিতে থাকে `id`, `problem_id`, `language`, `prompt`, `response` (মডেলের উত্তর) আর `tests`। এই ফাইল `sample` ধাপ বানায়।
 - **লেখে:** `runs/spark/execute/`-এ তিনটা ফাইল।
   - `results.jsonl`: প্রতি উত্তরে একটা সারি। তাতে `status`, exit code, সময় আর output-এর শেষ অংশ থাকে।
   - `report.md`: ভাষা × status টেবিল।
@@ -170,6 +171,46 @@ Docker Hub limit দিলে নিজের mirror ব্যবহার ক�
   - বেশি memory নিলে kill হয়।
 - ১৭টা ভাষার আসল image দিয়ে test GitHub Actions-এর `sandbox-tests` job-এ চলবে।
 - local backend দিয়ে ১২টা ভাষা এই মেশিনে test করা হয়েছে।
+
+## সমস্যা, নমুনা আর DPO
+
+SFT-এর পরে মডেল নিজে উত্তর লেখে, উত্তরগুলো চালিয়ে দেখা হয়, তারপর মডেল শেখে কোন উত্তর পাস করে আর কোনটা করে না। ক্রম আর command:
+
+```bash
+python -m finetune sft      --config finetune/configs/spark.yaml
+python -m finetune problems --config finetune/configs/spark.yaml   # GPU + Docker
+python -m finetune sample   --config finetune/configs/spark.yaml   # GPU
+python -m finetune execute  --config finetune/configs/spark.yaml   # Docker
+python -m finetune dpo      --config finetune/configs/spark.yaml   # GPU
+```
+
+### `problems`: test-সহ সমস্যা
+
+- Python সমস্যার সেট (`problems.sets`) লোড হয়। আগে লাইসেন্স যাচাই হয়, তারপর HumanEval/MBPP-এর মতো eval প্রশ্নের সাথে মিল থাকলে বাদ যায়, একই প্রশ্ন দুবার থাকলে একটা রাখা হয়। শেষে প্রতিটার সঠিক সমাধান test-সহ চালিয়ে দেখা হয়; পাস না করলে বাদ।
+- তারপর বড় মডেল (`problems.model`) প্রতিটা সমস্যা অন্য ১৬টা ভাষায় অনুবাদ করে: প্রশ্ন, signature, test, একটা সঠিক সমাধান আর ইচ্ছা করে একটা ভুল সমাধান।
+- **অনুবাদ রাখা হয় শুধু তখন**, যখন sandbox-এ সঠিক সমাধান **পাস** করে আর ভুল সমাধান **ফেল** করে। এতে এমন test বাদ যায় যা কখনো ফেল করে না, বা যার উত্তরই ভুল। `error` বা `timeout` হলেও বাদ।
+- বাদ পড়াগুলো কারণসহ `problems/rejected.jsonl`-এ থাকে আর আবার চেষ্টা করা হয় না। `problems/report.md`-এ প্রতি ভাষায় কয়টা রাখা হল আর কয়টা কেন বাদ গেল।
+
+### `sample`: মডেলের উত্তর
+
+- SFT adapter দিয়ে প্রতিটা সমস্যার `sample.n`টা উত্তর লেখা হয় (GPU-তে vLLM)। prompt-এ বলা থাকে: ঠিক এই signature, একটা code block, `main` বা input পড়া না।
+- মডেল এসব না মানলেও চলে: উত্তর আর test আলাদা ফাইলে চালানো হয় (যেমন Java-তে `Solution.java` আর `Main.java`, Go-তে `main.go` আর `main_test.go`, C-তে মডেলের `main`-এর নাম বদলে দেওয়া)। তাই `package`, নিজের `main` বা `public class` থাকলেও সঠিক উত্তর সঠিক হিসেবেই গোনা হয়, layout-এর কারণে ফেল হয় না।
+
+### `dpo`: জোড়া দিয়ে শেখা
+
+- একই সমস্যার একটা পাস করা উত্তর (chosen) আর একটা ফেল করা উত্তর (rejected) মিলে এক জোড়া। rejected হতে পারে শুধু `fail`, `timeout` বা `no_code`। `error` আর `unsupported` কখনো না, কারণ ওগুলো উত্তরের দোষ না।
+- যে সমস্যার সব উত্তর পাস বা সব ফেল, তা থেকে জোড়া হয় না। একই লেখা দুই দিকে থাকলে বাদ। জোড়ার হিসাব `dpo/pairs_report.md`-এ।
+- SFT adapter-টাই আরও ট্রেন হয়। তুলনার জন্য TRL ওই adapter-এর একটা জমানো কপি রাখে, তাই base মডেল RAM-এ একবারই থাকে।
+- ফলাফল `dpo/adapter`: base-এর ওপর পুরো adapter (SFT + DPO একসাথে)। `export` এটাই নেবে।
+
+### মাঝপথে থেমে গেলে
+
+- `problems`, `sample`, `execute`: একই command আবার চালান। যা লেখা হয়ে গেছে তা আবার হয় না, id দুবার আসে না।
+- `dpo`: `--resume` দিয়ে চালান, শেষ checkpoint থেকে চলবে। `--resume` ছাড়া পুরনো checkpoint থাকলে থেমে যায়, যাতে ভুল করে পুরনো রান মুছে না যায়।
+
+### সৎভাবে বলা
+
+এই তিনটা ধাপ এখনো আসল GPU-তে চালানো হয়নি। test চলে ছোট random মডেল দিয়ে CPU-তে, আর ১৭টা ভাষার আসল image দিয়ে test GitHub Actions-এ চলবে। আসল রানে কত জোড়া হয় আর score কত বাড়ে, তা `eval` ধাপ (পরের plan) মাপবে।
 
 ## Test
 

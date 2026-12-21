@@ -34,3 +34,18 @@ sandbox:
   backend: local
   timeout_s: 5
   workers: 2
+problems:
+  model: tiny-random
+  engine: hf
+  languages: [javascript]
+  per_language: 2
+sample:
+  engine: hf
+  n: 2
+  max_tokens: 16
+dpo:
+  max_steps: 2
+  bf16: false
+  batch_size: 1
+  grad_accum: 1
+  max_length: 256
