@@ -342,7 +342,7 @@ class BrandMark extends StatelessWidget {
         Image.asset('assets/logo.webp', width: size, height: size),
         const SizedBox(width: 6),
         Text(
-          'Cody',
+          'Ilma ',
           style: TextStyle(
             fontSize: size * 0.58,
             fontWeight: FontWeight.w800,
@@ -351,7 +351,7 @@ class BrandMark extends StatelessWidget {
           ),
         ),
         GradientText(
-          'Zen',
+          'AI',
           gradient: c.zenGrad,
           style: TextStyle(
             fontSize: size * 0.58,

@@ -270,8 +270,8 @@ class _Brand extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text('Cody', style: title.copyWith(color: c.text)),
-            GradientText('Zen', gradient: c.zenGrad, style: title),
+            Text('Ilma ', style: title.copyWith(color: c.text)),
+            GradientText('AI', gradient: c.zenGrad, style: title),
           ],
         ),
         const SizedBox(height: 6),
