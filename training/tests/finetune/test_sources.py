@@ -44,4 +44,28 @@ def test_malformed_rows_return_none():
 def test_max_rows_applied():
     rows = [{"q": f"q{i}", "a": f"a{i}"} for i in range(10)]
     s = spec("instruction", {"instruction": "q", "response": "a"}, max_rows=4)
-    assert len(list(iter_examples(s, lambda _: rows))) == 4
+    assert len(list(iter_examples(s, lambda *_: rows))) == 4
+
+
+def test_subsets_and_splits_all_loaded():
+    calls = []
+
+    def loader(s, subset, split):
+        calls.append((subset, split))
+        return [{"q": f"{subset}-{split}", "a": "answer"}]
+
+    s = DatasetSpec(name="m", hf_id="o/m", split=["train", "test"], license="mit", format="instruction",
+                    fields={"instruction": "q", "response": "a"}, subsets=["x", "y"])
+    out = list(iter_examples(s, loader))
+    assert calls == [("x", "train"), ("x", "test"), ("y", "train"), ("y", "test")]
+    assert len({e.id for e in out}) == 4 and out[0].id == "m:x:train:0"
+
+
+def test_text_format_for_eval_prompts():
+    s = DatasetSpec(name="p", hf_id="o/p", split="test", license="mit", format="text", fields={"text": "prompt"})
+    ex = row_to_example(s, {"prompt": "fn add(a: i32) -> i32 {"}, 0)
+    assert ex.text() == "fn add(a: i32) -> i32 {"
+
+
+def test_whitespace_question_is_malformed():
+    assert row_to_example(INSTR, {"q": "   ", "a": "answer"}, 0) is None

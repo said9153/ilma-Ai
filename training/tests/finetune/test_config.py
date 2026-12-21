@@ -52,3 +52,12 @@ def test_missing_required_key(tmp_path):
     p.write_text("name: t\nwork_dir: r\nsystem_prompt: s\ndatasets: []\n", encoding="utf-8")
     with pytest.raises(ConfigError, match="base_model"):
         load_config(p)
+
+
+def test_fields_must_be_mapping(tmp_path):
+    p = tmp_path / "c.yaml"
+    p.write_text("name: t\nbase_model: b\nwork_dir: r\nsystem_prompt: s\ndatasets:\n"
+                 "  - {name: a, hf_id: o/a, split: train, license: mit, format: instruction, fields: q}\n",
+                 encoding="utf-8")
+    with pytest.raises(ConfigError, match="fields"):
+        load_config(p)

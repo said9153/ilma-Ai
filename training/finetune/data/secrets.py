@@ -12,15 +12,21 @@ _PATTERNS = {
     "github_token": re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{60,})\b"),
     "openai_key": re.compile(r"\bsk-[A-Za-z0-9_-]{32,}"),
     "slack_token": re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"),
-    "private_key": re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----"),
+    "google_key": re.compile(r"\bAIza[0-9A-Za-z_-]{35}"),
+    "stripe_key": re.compile(r"\b(?:sk|rk)_live_[0-9A-Za-z]{16,}"),
+    # BEGIN লাইনের পরে (ঐচ্ছিক header-এর পর) আসল base64 থাকলে তবেই key; শুধু BEGIN লেখা কোড না
+    "private_key": re.compile(
+        r"-----BEGIN [A-Z ]*PRIVATE KEY-----[ \t]*\r?\n(?:[A-Za-z-]+:[^\n]*\r?\n)*\s*[A-Za-z0-9+/=]{40,}"),
 }
 
 _ASSIGNED = re.compile(
-    r"(?i)\b(?:api[_-]?key|secret|password|passwd|token)\b\s*[:=]\s*[\"']([^\"'\s]{12,})[\"']")
+    r"(?i)\b\w*(?:api[_-]?key|secret|passw(?:or)?d|token)\w*\s*[:=]\s*[\"']([^\"'\s]{12,})[\"']")
 
 _EMAIL = re.compile(r"\b([A-Za-z0-9._%+-]+)@([A-Za-z0-9.-]+\.[A-Za-z]{2,}|localhost)\b")
 _SAFE_DOMAINS = {"example.com", "example.org", "example.net", "test.com", "localhost"}
-_SAFE_LOCALS = {"user", "you", "name", "test", "noreply"}
+_SAFE_LOCALS = {"user", "you", "name", "test", "noreply", "git"}
+# "icon@2x.png"-এর মতো ফাইলের নাম email না
+_FILE_EXTS = {"png", "jpg", "jpeg", "gif", "svg", "webp", "ico", "js", "ts", "css", "html", "json", "py", "md", "txt"}
 
 
 def _is_placeholder(value: str) -> bool:
@@ -38,7 +44,8 @@ def find_secrets(text: str) -> list[str]:
         found.append("assigned_secret")
     for m in _EMAIL.finditer(text):
         local, domain = m.group(1).lower(), m.group(2).lower()
-        if domain not in _SAFE_DOMAINS and local not in _SAFE_LOCALS:
+        tld = domain.rsplit(".", 1)[-1]
+        if domain not in _SAFE_DOMAINS and local not in _SAFE_LOCALS and tld not in _FILE_EXTS:
             found.append("email")
             break
     return found

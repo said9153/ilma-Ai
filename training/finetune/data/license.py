@@ -20,15 +20,22 @@ def normalize_license(s: str) -> str:
     return s.strip().lower()
 
 
-def check_licenses(specs: list[DatasetSpec], fetch_license: Callable[[str], str | None]) -> None:
+def check_licenses(specs: list[DatasetSpec], fetch_license: Callable[[str], str | list[str] | None]) -> None:
+    """card-এ একাধিক লাইসেন্স থাকলে সবগুলোই অনুমোদিত হতে হবে, আর config-এরটা তার মধ্যে থাকতে হবে।"""
     for spec in specs:
         declared = normalize_license(spec.license)
         if declared not in ALLOWED_LICENSES:
             raise LicenseError(
                 f"{spec.name}: license '{declared}' is not allowed (allowed: {sorted(ALLOWED_LICENSES)})")
         card = fetch_license(spec.hf_id)
-        if card is None:
+        card_list = [card] if isinstance(card, str) else list(card or [])
+        card_set = {normalize_license(c) for c in card_list if isinstance(c, str) and c.strip()}
+        if not card_set:
             raise LicenseError(f"{spec.name}: dataset card for {spec.hf_id} has no license")
-        if normalize_license(card) != declared:
+        bad = sorted(card_set - ALLOWED_LICENSES)
+        if bad:
             raise LicenseError(
-                f"{spec.name}: config says '{declared}' but the dataset card says '{normalize_license(card)}'")
+                f"{spec.name}: config says '{declared}' but the dataset card lists {bad}, which is not allowed")
+        if declared not in card_set:
+            raise LicenseError(
+                f"{spec.name}: config says '{declared}' but the dataset card says {sorted(card_set)}")

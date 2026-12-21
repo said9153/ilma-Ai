@@ -28,3 +28,17 @@ def test_card_mismatch_stops():
 def test_card_without_license_stops():
     with pytest.raises(LicenseError):
         check_licenses([spec("mit")], lambda _: None)
+
+
+def test_multi_license_card_all_must_be_allowed():
+    with pytest.raises(LicenseError, match="cc-by-nc-4.0"):
+        check_licenses([spec("mit")], lambda _: ["mit", "cc-by-nc-4.0"])
+
+
+def test_multi_license_card_allowed():
+    check_licenses([spec("mit")], lambda _: ["MIT", "apache-2.0"])
+
+
+def test_declared_must_be_on_card_list():
+    with pytest.raises(LicenseError):
+        check_licenses([spec("mit")], lambda _: ["apache-2.0"])

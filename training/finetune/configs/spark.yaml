@@ -17,6 +17,7 @@ datasets:
   # verify on huggingface.co: license, split, field names
   - name: opencoder-sft
     hf_id: OpenCoder-LLM/opc-sft-stage2
+    subsets: [educational_instruct, evol_instruct, mceval_instruct, package_instruct]
     split: train
     license: mit
     format: instruction
@@ -43,22 +44,48 @@ datasets:
     format: instruction
     fields: {instruction: instruction, response: response}
 
-# এগুলোর প্রশ্ন ট্রেনিং ডেটা থেকে বাদ যাবে, যাতে মূল্যায়নের score সৎ থাকে
+# এগুলোর প্রশ্ন ট্রেনিং ডেটা থেকে বাদ যাবে, যাতে মূল্যায়নের score সৎ থাকে।
+# এগুলো দিয়ে ট্রেনিং হয় না, তাই লাইসেন্স যাচাই হয় না; license শুধু তথ্যের জন্য।
 eval_sets:
-  # verify on huggingface.co: license, split, field names
+  # verify on huggingface.co: split, field names
   - name: humaneval
     hf_id: openai/openai_humaneval
     split: test
     license: mit
     format: instruction
     fields: {instruction: prompt, response: canonical_solution}
-  # verify on huggingface.co: license, split, field names
+  # MBPP+ sanitized সেট MBPP-র সব split থেকে আসে, তাই সবগুলো
+  # verify on huggingface.co: split, field names
   - name: mbpp
     hf_id: google-research-datasets/mbpp
-    split: test
+    split: [train, validation, test, prompt]
     license: cc-by-4.0
     format: instruction
     fields: {instruction: text, response: code}
+  # verify on huggingface.co: split, field names
+  - name: humanevalplus
+    hf_id: evalplus/humanevalplus
+    split: test
+    license: apache-2.0
+    format: instruction
+    fields: {instruction: prompt, response: canonical_solution}
+  # verify on huggingface.co: split, field names
+  - name: mbppplus
+    hf_id: evalplus/mbppplus
+    split: test
+    license: apache-2.0
+    format: instruction
+    fields: {instruction: prompt, response: code}
+  # ১৮টা ভাষায় অনুবাদ করা HumanEval আর MBPP; শুধু প্রশ্ন (prompt) আছে
+  # verify on huggingface.co: subset names, split, field names
+  - name: multipl-e
+    hf_id: nuprl/MultiPL-E
+    subsets: [humaneval-cpp, humaneval-cs, humaneval-d, humaneval-go, humaneval-java, humaneval-jl, humaneval-js, humaneval-lua, humaneval-php, humaneval-pl, humaneval-r, humaneval-rb, humaneval-rkt, humaneval-rs, humaneval-scala, humaneval-sh, humaneval-swift, humaneval-ts,
+              mbpp-cpp, mbpp-cs, mbpp-d, mbpp-go, mbpp-java, mbpp-jl, mbpp-js, mbpp-lua, mbpp-php, mbpp-pl, mbpp-r, mbpp-rb, mbpp-rkt, mbpp-rs, mbpp-scala, mbpp-sh, mbpp-swift, mbpp-ts]
+    split: test
+    license: see-dataset-card
+    format: text
+    fields: {text: prompt}
 
 clean:
   min_chars: 20

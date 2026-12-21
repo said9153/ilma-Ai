@@ -8,7 +8,7 @@ from typing import Any, Literal
 
 import yaml
 
-FORMATS = ("messages", "instruction", "commit")
+FORMATS = ("messages", "instruction", "commit", "text")  # text: শুধু প্রশ্ন, eval set-এর জন্য
 
 
 class ConfigError(ValueError):
@@ -19,11 +19,15 @@ class ConfigError(ValueError):
 class DatasetSpec:
     name: str
     hf_id: str
-    split: str
+    split: str | list[str]
     license: str
-    format: Literal["messages", "instruction", "commit"]
+    format: Literal["messages", "instruction", "commit", "text"]
     fields: dict[str, str] = field(default_factory=dict)
     max_rows: int | None = None
+    subsets: list[str] = field(default_factory=list)  # Hugging Face-এর config/subset নাম
+
+    def splits(self) -> list[str]:
+        return [self.split] if isinstance(self.split, str) else list(self.split)
 
 
 @dataclass(frozen=True)
@@ -80,6 +84,15 @@ def _dataset(raw: Any, where: str) -> DatasetSpec:
         _require(raw, key, where)
     if raw["format"] not in FORMATS:
         raise ConfigError(f"{where}: format must be one of {FORMATS}, got '{raw['format']}'")
+    if not isinstance(raw.get("fields", {}), dict):
+        raise ConfigError(f"{where}: fields must be a mapping")
+    if not isinstance(raw.get("subsets", []), list):
+        raise ConfigError(f"{where}: subsets must be a list")
+    split = raw["split"]
+    if not (isinstance(split, str) or (isinstance(split, list) and split and all(isinstance(s, str) for s in split))):
+        raise ConfigError(f"{where}: split must be a name or a list of names")
+    if raw.get("max_rows") is not None and not isinstance(raw["max_rows"], int):
+        raise ConfigError(f"{where}: max_rows must be an integer")
     return _sub(DatasetSpec, raw, where)
 
 

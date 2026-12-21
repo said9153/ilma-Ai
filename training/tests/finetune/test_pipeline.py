@@ -36,7 +36,7 @@ class FakeSource:
     def __init__(self, data):
         self.data, self.calls = data, 0
 
-    def __call__(self, spec):
+    def __call__(self, spec, subset=None, split=None):
         self.calls += 1
         return self.data[spec.name]
 
@@ -117,5 +117,40 @@ def test_cli_license_error_returns_1(tmp_path, monkeypatch, capsys):
 def test_spark_config_loads():
     cfg = load_config("finetune/configs/spark.yaml")
     assert cfg.base_model == "Qwen/Qwen2.5-Coder-1.5B-Instruct"
-    for spec in cfg.datasets + cfg.eval_sets:
+    for spec in cfg.datasets:  # eval set-এ লাইসেন্স যাচাই হয় না
         assert spec.license.strip().lower() in ALLOWED_LICENSES
+
+
+def test_eval_set_with_wrong_fields_fails(tmp_path):
+    data = data_for(rows())
+    data["ev"] = [{"wrong": EVAL_Q}]
+    with pytest.raises(EmptyStageError, match="eval set 'ev'"):
+        run_data(make_cfg(tmp_path), loader=FakeSource(data), fetch_license=lic())
+
+
+def test_eval_sets_skip_license_gate(tmp_path):
+    def cards(hf_id):
+        return "other" if hf_id == "o/ev" else "mit"
+    report = run_data(make_cfg(tmp_path), loader=FakeSource(data_for(rows())), fetch_license=cards)
+    assert report.eval_counts == {"ev": {"loaded": 1, "malformed": 0}}
+
+
+def test_dataset_system_message_replaced(tmp_path):
+    cfg = make_cfg(tmp_path)
+    cfg = dataclasses.replace(cfg, datasets=[dataclasses.replace(cfg.datasets[0], format="messages",
+                                                                 fields={})])
+    msgs = [{"role": "system", "content": "You are SomeOtherBot."},
+            {"role": "user", "content": "Write a Go hello world please"},
+            {"role": "assistant", "content": "Here it is:\n```go\nfmt.Println(\"hi\")\n```"}]
+    data = {"fake": [{"messages": msgs}], "ev": [{"q": EVAL_Q, "a": "solution"}]}
+    run_data(cfg, loader=FakeSource(data), fetch_license=lic())
+    rows_ = list(read_jsonl(tmp_path / "data" / "sft.jsonl")) + list(read_jsonl(tmp_path / "data" / "val.jsonl"))
+    assert all(r["messages"][0]["content"] == cfg.system_prompt for r in rows_)
+    assert all(m["role"] != "system" for r in rows_ for m in r["messages"][1:])
+
+
+def test_spark_config_has_multilang_eval_sets():
+    cfg = load_config("finetune/configs/spark.yaml")
+    names = {e.name for e in cfg.eval_sets}
+    assert {"humaneval", "mbpp", "humanevalplus", "mbppplus", "multipl-e"} <= names
+    assert any(d.subsets for d in cfg.datasets)

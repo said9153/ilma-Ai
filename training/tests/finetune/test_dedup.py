@@ -57,3 +57,9 @@ def test_short_text_does_not_crash():
     d = Deduper(0.85, 128)
     assert d.seen("hi") is False
     assert d.seen("hello") is False
+
+
+def test_deduper_keeps_only_hash_values():
+    d = Deduper(0.85, 128)
+    d.seen(para(3))
+    assert all(not hasattr(h, "update") for h in d._hashes)

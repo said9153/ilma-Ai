@@ -6,8 +6,9 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections import defaultdict
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from typing import Callable
 
 from finetune.config import Config
@@ -20,6 +21,9 @@ from finetune.data.quality import quality_problem
 from finetune.data.schema import Example, write_jsonl
 from finetune.data.secrets import find_secrets
 from finetune.data.sources import Loader, hf_fetch_license, hf_loader, iter_examples
+
+log = logging.getLogger("finetune.data")
+PROGRESS_EVERY = 100_000
 
 STAGES = ("loaded", "skipped_malformed", "secrets", "quality", "duplicates", "contaminated")
 
@@ -34,6 +38,7 @@ class DataReport:
     languages: dict[str, dict[str, int]]
     train: int
     val: int
+    eval_counts: dict[str, dict[str, int]] = field(default_factory=dict)
 
 
 def _base_id(ex_id: str) -> str:
@@ -57,6 +62,8 @@ def _split(examples: list[Example], val_fraction: float) -> tuple[list[Example],
 def _report_md(report: DataReport) -> str:
     lines = ["# ডেটা রিপোর্ট", "", "| ধাপ | সংখ্যা |", "|---|---|"]
     lines += [f"| {k} | {v} |" for k, v in report.counts.items()]
+    lines += ["", "| eval set | loaded | malformed |", "|---|---|---|"]
+    lines += [f"| {k} | {v['loaded']} | {v['malformed']} |" for k, v in report.eval_counts.items()]
     lines += ["", f"train: {report.train}, val: {report.val}", "",
               "| language | available | used | repeats |", "|---|---|---|---|"]
     for lang, s in sorted(report.languages.items(), key=lambda kv: -kv[1]["used"]):
@@ -69,11 +76,23 @@ def run_data(cfg: Config, loader: Loader | None = None,
     loader = loader or hf_loader
     fetch_license = fetch_license or hf_fetch_license
 
-    # ১. লাইসেন্স: কিছু নামানোর আগেই
-    check_licenses(cfg.datasets + cfg.eval_sets, fetch_license)
+    # ১. লাইসেন্স: কিছু নামানোর আগেই। eval set-এ ট্রেনিং হয় না, শুধু ছাঁকার কাজে লাগে, তাই সেগুলো বাদ।
+    check_licenses(cfg.datasets, fetch_license)
 
-    # ২. মূল্যায়নের প্রশ্নগুলো, যাতে ট্রেনিং ডেটা থেকে বাদ দেওয়া যায়
-    eval_texts = [ex.text() for spec in cfg.eval_sets for ex in iter_examples(spec, loader) if ex]
+    # ২. মূল্যায়নের প্রশ্নগুলো, যাতে ট্রেনিং ডেটা থেকে বাদ দেওয়া যায়।
+    #    কোনো eval set থেকে একটাও সারি না এলে (যেমন field-এর নাম ভুল) চুপচাপ এগোনো যাবে না।
+    eval_texts: list[str] = []
+    eval_counts: dict[str, dict[str, int]] = {}
+    for spec in cfg.eval_sets:
+        c = eval_counts[spec.name] = {"loaded": 0, "malformed": 0}
+        for ex in iter_examples(spec, loader):
+            c["loaded"] += 1
+            if ex is None:
+                c["malformed"] += 1
+            else:
+                eval_texts.append(ex.text())
+        if c["loaded"] == c["malformed"]:
+            raise EmptyStageError(f"eval set '{spec.name}' yielded no parsed rows (check its fields)")
     contamination = ContaminationIndex(eval_texts, cfg.clean.contamination_ngram)
     dedup = Deduper(cfg.clean.minhash_threshold, cfg.clean.minhash_perms)
 
@@ -86,6 +105,8 @@ def run_data(cfg: Config, loader: Loader | None = None,
         for ex in iter_examples(spec, loader):
             counts["loaded"] += 1
             survivors["loaded"] += 1
+            if counts["loaded"] % PROGRESS_EVERY == 0:
+                log.info("processed %d rows, kept %d", counts["loaded"], len(kept))
             if ex is None:
                 counts["skipped_malformed"] += 1
                 continue
@@ -121,15 +142,14 @@ def run_data(cfg: Config, loader: Loader | None = None,
         by_lang[ex.language].append(ex)
     mixed, lang_stats = mix(dict(by_lang), cfg.mix)
 
-    # ৫. system prompt, যাতে সার্ভারে চালানোর সময়ের আচরণ মেলে
+    # ৫. Ilma-র system prompt, যাতে সার্ভারে চালানোর সময়ের আচরণ মেলে। ডেটাসেটের নিজের system message বাদ।
     system = {"role": "system", "content": cfg.system_prompt}
     for ex in mixed:
-        if not ex.messages or ex.messages[0]["role"] != "system":
-            ex.messages = [system, *ex.messages]
+        ex.messages = [system, *(m for m in ex.messages if m["role"] != "system")]
 
     # ৬. ভাগ আর লেখা
     train, val = _split(mixed, cfg.mix.val_fraction)
-    report = DataReport(counts=counts, languages=lang_stats, train=len(train), val=len(val))
+    report = DataReport(counts=counts, languages=lang_stats, train=len(train), val=len(val), eval_counts=eval_counts)
     out = cfg.work_dir / "data"
     write_jsonl(out / "sft.jsonl", (e.to_dict() for e in train))
     write_jsonl(out / "val.jsonl", (e.to_dict() for e in val))

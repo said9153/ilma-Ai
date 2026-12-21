@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 import unicodedata
 
+import numpy as np
+
 from datasketch import MinHash, MinHashLSH
 
 _SHINGLE = 5
@@ -30,14 +32,13 @@ class Deduper:
         self._threshold = threshold
         # duplicate মিস না করাকে বেশি গুরুত্ব; ভুল candidate নিচে আসল মিল মেপে বাদ পড়ে
         self._lsh = MinHashLSH(threshold=threshold, num_perm=num_perm, weights=(0.1, 0.9))
-        self._hashes: list[MinHash] = []
+        self._hashes: list[np.ndarray] = []  # শুধু hash মান রাখা, পুরো MinHash না (মেমরি বাঁচাতে)
 
     def _minhash(self, text: str) -> MinHash:
         toks = tokens(text)
         grams = [" ".join(toks[i:i + _SHINGLE]) for i in range(len(toks) - _SHINGLE + 1)] or toks
         mh = MinHash(num_perm=self._num_perm)
-        for g in grams:
-            mh.update(g.encode("utf-8"))
+        mh.update_batch([g.encode("utf-8") for g in grams])
         return mh
 
     def seen(self, text: str) -> bool:
@@ -47,9 +48,9 @@ class Deduper:
             return True
         mh = self._minhash(text)
         for cand in self._lsh.query(mh):
-            if mh.jaccard(self._hashes[int(cand)]) >= self._threshold:
+            if float(np.mean(mh.hashvalues == self._hashes[int(cand)])) >= self._threshold:
                 return True
         self._exact.add(key)
         self._lsh.insert(str(len(self._hashes)), mh)
-        self._hashes.append(mh)
+        self._hashes.append(mh.hashvalues.copy())
         return False

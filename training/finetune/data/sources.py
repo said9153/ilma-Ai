@@ -8,7 +8,8 @@ from typing import Callable, Iterable, Iterator
 from finetune.config import DatasetSpec
 from finetune.data.schema import Example
 
-Loader = Callable[[DatasetSpec], Iterable[dict]]
+# (spec, subset, split) → সারিগুলো
+Loader = Callable[[DatasetSpec, "str | None", str], Iterable[dict]]
 
 ROLES = ("system", "user", "assistant")
 
@@ -16,6 +17,11 @@ ROLES = ("system", "user", "assistant")
 def _str(row: dict, key: str) -> str | None:
     v = row.get(key)
     return v if isinstance(v, str) else None
+
+
+def _nonblank(row: dict, key: str) -> str | None:
+    v = _str(row, key)
+    return v if v and v.strip() else None
 
 
 def _messages(spec: DatasetSpec, row: dict) -> list[dict[str, str]] | None:
@@ -39,8 +45,11 @@ def row_to_example(spec: DatasetSpec, row: dict, index: int) -> Example | None:
     if spec.format == "messages":
         messages = _messages(spec, row)
     elif spec.format == "instruction":
-        q, a = _str(row, f.get("instruction", "instruction")), _str(row, f.get("response", "response"))
+        q, a = _nonblank(row, f.get("instruction", "instruction")), _nonblank(row, f.get("response", "response"))
         messages = [{"role": "user", "content": q}, {"role": "assistant", "content": a}] if q and a else None
+    elif spec.format == "text":
+        t = _nonblank(row, f.get("text", "text"))
+        messages = [{"role": "user", "content": t}] if t else None
     else:  # commit
         msg = _str(row, f.get("message", "message"))
         old = _str(row, f.get("old", "old_contents"))
@@ -60,24 +69,33 @@ def row_to_example(spec: DatasetSpec, row: dict, index: int) -> Example | None:
 
 
 def iter_examples(spec: DatasetSpec, loader: Loader) -> Iterator[Example | None]:
-    for i, row in enumerate(loader(spec)):
-        if spec.max_rows is not None and i >= spec.max_rows:
-            break
-        yield row_to_example(spec, row, i)
+    """সব subset আর split পড়া; max_rows মোট সারির সীমা।"""
+    splits = spec.splits()
+    read = 0
+    for subset in spec.subsets or [None]:
+        for split in splits:
+            parts = [spec.name] + ([subset] if subset else []) + ([split] if len(splits) > 1 or subset else [])
+            prefix = ":".join(parts)
+            for i, row in enumerate(loader(spec, subset, split)):
+                if spec.max_rows is not None and read >= spec.max_rows:
+                    return
+                read += 1
+                ex = row_to_example(spec, row, i)
+                if ex is not None:
+                    ex.id = f"{prefix}:{i}"
+                yield ex
 
 
-def hf_loader(spec: DatasetSpec) -> Iterable[dict]:
+def hf_loader(spec: DatasetSpec, subset: str | None, split: str) -> Iterable[dict]:
     """Hugging Face থেকে streaming-এ পড়া। token লাগলে HF_TOKEN environment variable থেকে।"""
     from datasets import load_dataset
 
-    return load_dataset(spec.hf_id, split=spec.split, streaming=True, token=os.getenv("HF_TOKEN"))
+    return load_dataset(spec.hf_id, subset, split=split, streaming=True, token=os.getenv("HF_TOKEN"))
 
 
-def hf_fetch_license(hf_id: str) -> str | None:
+def hf_fetch_license(hf_id: str) -> str | list[str] | None:
+    """dataset card-এর লাইসেন্স; একাধিক থাকলে পুরো তালিকা।"""
     from huggingface_hub import dataset_info
 
     card = dataset_info(hf_id, token=os.getenv("HF_TOKEN")).card_data
-    lic = card.get("license") if card else None
-    if isinstance(lic, list):
-        lic = lic[0] if lic else None
-    return lic
+    return card.get("license") if card is not None else None
