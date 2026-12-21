@@ -159,3 +159,15 @@ def test_config_sample_defaults(tmp_path):
 def test_config_sample_rejects_bad_values(tmp_path, key, value):
     with pytest.raises(ConfigError, match=f"sample.{key}"):
         load_config(write(tmp_path, extra=f"sample: {{{key}: {value}}}"))
+
+
+def test_config_dpo_defaults(tmp_path):
+    d = load_config(write(tmp_path)).dpo
+    assert (d.pairs_per_problem, d.beta, d.learning_rate, d.val_fraction, d.bf16) == (2, 0.1, 5e-6, 0.05, True)
+
+
+@pytest.mark.parametrize("key,value", [("pairs_per_problem", 0), ("beta", 0), ("learning_rate", 0),
+                                       ("val_fraction", 1), ("max_length", 32), ("batch_size", 0)])
+def test_config_dpo_rejects_bad_values(tmp_path, key, value):
+    with pytest.raises(ConfigError, match=f"dpo.{key}"):
+        load_config(write(tmp_path, extra=f"dpo: {{{key}: {value}}}"))

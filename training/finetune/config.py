@@ -140,6 +140,28 @@ class SampleConfig:
 
 
 @dataclass(frozen=True)
+class DpoConfig:
+    """pass/fail জোড়া দিয়ে DPO; SFT adapter-টাই আরও ট্রেন হয়।"""
+    pairs_per_problem: int = 2
+    val_fraction: float = 0.05
+    beta: float = 0.1
+    learning_rate: float = 5e-6
+    epochs: float = 1.0
+    batch_size: int = 2
+    grad_accum: int = 8
+    max_length: int = 2048
+    warmup_ratio: float = 0.1
+    logging_steps: int = 10
+    eval_steps: int = 200
+    save_steps: int = 200
+    save_total_limit: int = 2
+    bf16: bool = True
+    quantize_4bit: bool = False  # Flow (7B)-এর জন্য QLoRA
+    max_steps: int = -1
+    seed: int = 1234
+
+
+@dataclass(frozen=True)
 class Config:
     name: str
     base_model: str
@@ -154,6 +176,7 @@ class Config:
     sandbox: SandboxConfig = field(default_factory=SandboxConfig)
     problems: ProblemsConfig = field(default_factory=ProblemsConfig)
     sample: SampleConfig = field(default_factory=SampleConfig)
+    dpo: DpoConfig = field(default_factory=DpoConfig)
 
 
 def _require(d: dict, key: str, where: str) -> Any:
@@ -305,6 +328,21 @@ def load_config(path: str | Path) -> Config:
     if sample.max_model_len < 256 or not 0 < sample.gpu_memory_utilization <= 1:
         raise ConfigError("sample.max_model_len must be >= 256 and sample.gpu_memory_utilization in (0, 1]")
 
+    dpo = _sub(DpoConfig, raw.get("dpo"), "dpo")
+    for key in ("pairs_per_problem", "batch_size", "grad_accum", "logging_steps", "eval_steps", "save_steps",
+                "save_total_limit"):
+        if getattr(dpo, key) < 1:
+            raise ConfigError(f"dpo.{key} must be >= 1, got {getattr(dpo, key)}")
+    for key in ("beta", "learning_rate", "epochs"):
+        if getattr(dpo, key) <= 0:
+            raise ConfigError(f"dpo.{key} must be > 0, got {getattr(dpo, key)}")
+    if dpo.max_length < 64:
+        raise ConfigError(f"dpo.max_length must be >= 64, got {dpo.max_length}")
+    if not 0 <= dpo.val_fraction < 1:
+        raise ConfigError(f"dpo.val_fraction must be in [0, 1), got {dpo.val_fraction}")
+    if not 0 <= dpo.warmup_ratio < 1:
+        raise ConfigError(f"dpo.warmup_ratio must be in [0, 1), got {dpo.warmup_ratio}")
+
     work_dir = Path(raw["work_dir"])
     if not work_dir.is_absolute():
         work_dir = (path.parent / work_dir).resolve()
@@ -323,4 +361,5 @@ def load_config(path: str | Path) -> Config:
         sandbox=sandbox,
         problems=problems,
         sample=sample,
+        dpo=dpo,
     )
