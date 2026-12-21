@@ -31,3 +31,21 @@ jobs:
       - run: pip install "transformers>=5.0" "trl>=1.20" "peft>=0.22" "accelerate>=1.0" "tokenizers>=0.20" datasets pyyaml datasketch pytest
       - working-directory: training
         run: python -m pytest -q
+
+  # আসল Docker container-এ ১৭টা ভাষার কোড চালিয়ে sandbox-এর test (network বন্ধ, root নয়, timeout হলে container মুছে যায়)
+  sandbox-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml datasketch pytest
+      - name: Pull language images
+        working-directory: training
+        run: |
+          python -c "from finetune.sandbox.runners import RUNNERS, image_ref; print('\n'.join(sorted({image_ref(r, 'docker.io/library') for r in RUNNERS.values()})))" | xargs -n1 docker pull -q
+      - working-directory: training
+        env:
+          ILMA_DOCKER_TESTS: "1"
+        run: python -m pytest tests/finetune/test_backend.py -q

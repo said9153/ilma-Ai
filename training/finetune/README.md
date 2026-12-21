@@ -7,7 +7,9 @@ Ilma-র নিজের code মডেল বানানোর pipeline। প
 | `data` | ডেটা নামানো, পরিষ্কার করা, ভাষা অনুযায়ী মেশানো | ✅ তৈরি |
 | `bangla` | কিছু উত্তরের ব্যাখ্যা বাংলায় লেখানো, কোড অপরিবর্তিত | ✅ তৈরি (GPU-তে চালানো বাকি) |
 | `sft` | LoRA দিয়ে instruction training | ✅ তৈরি (GPU-তে চালানো বাকি) |
-| `sample`, `execute`, `dpo` | কোড চালিয়ে শেখানো | এখনো না |
+| `sample` | মডেলকে দিয়ে প্রতিটা সমস্যার কয়েকটা উত্তর লেখানো | এখনো না |
+| `execute` | প্রতিটা উত্তর তার test-সহ আলাদা Docker container-এ চালানো | ✅ তৈরি (Docker আছে এমন যেকোনো Linux-এ) |
+| `dpo` | ঠিক আর ভুল উত্তর জোড়া করে শেখানো | এখনো না |
 | `eval` | base মডেলের সাথে score তুলনা | এখনো না |
 | `export` | Ollama মডেল (`ilma-spark:1.0`) | এখনো না |
 
@@ -102,6 +104,73 @@ python -m finetune sft --config finetune/configs/spark.yaml --resume
 
 **এখনকার অবস্থা:** দুটো ধাপই একটা ছোট random মডেল দিয়ে CPU-তে test করা। আসল GPU-তে এখনো চালানো হয়নি।
 
+## কোড চালিয়ে দেখা (`execute`)
+
+মডেলের লেখা প্রতিটা উত্তর থেকে কোড বের করে, সমস্যার test জুড়ে, আলাদা Docker container-এ চালায়। তারপর লেখে কোনটা পাস করল আর কোনটা করল না। পরে `dpo` ধাপ এই ফল থেকে শেখে।
+
+```bash
+python -m finetune execute --config finetune/configs/spark.yaml
+```
+
+- **পড়ে:** `runs/spark/sample/samples.jsonl`। প্রতিটা সারিতে থাকে `id`, `problem_id`, `language`, `prompt`, `response` (মডেলের উত্তর) আর `tests`। এই ফাইল `sample` ধাপ বানাবে, যা পরের plan-এ আসবে।
+- **লেখে:** `runs/spark/execute/`-এ তিনটা ফাইল।
+  - `results.jsonl`: প্রতি উত্তরে একটা সারি। তাতে `status`, exit code, সময় আর output-এর শেষ অংশ থাকে।
+  - `report.md`: ভাষা × status টেবিল।
+  - `report.json`: একই তথ্য।
+- **status:**
+  - `pass`
+  - `fail`: test ফেল করেছে
+  - `timeout`
+  - `error`: Docker বা image-এর সমস্যা। এটা কখনো `fail` হিসেবে গোনা হয় না, যাতে ভুল করে "খারাপ উত্তর" না শেখে।
+  - `no_code`: উত্তরে ওই ভাষার কোড নেই
+  - `unsupported`: ভাষাটা এখনো চালানো যায় না
+- **মাঝপথে থেমে গেলে** একই command আবার চালান। যেগুলো আগেই `results.jsonl`-এ আছে, সেগুলো আর চলে না।
+
+### নিরাপত্তা
+
+মডেলের লেখা কোড অচেনা কোড, তাই প্রতিটা প্রোগ্রাম নিজের container-এ চলে:
+
+- **network বন্ধ:** ইন্টারনেটে কিছু পাঠাতে বা নামাতে পারে না।
+- **root নয়:** `nobody` (65534) user হিসেবে চলে। কোনো বিশেষ ক্ষমতা নেই (`--cap-drop ALL`, `no-new-privileges`)।
+- **ফাইল-সিস্টেম read-only:** শুধু `/tmp`-এ লেখা যায়, সেটাও ছোট (`tmpfs_mb`)।
+- **সীমা:** memory (`memory_mb`, swap ছাড়া), CPU (`cpus`), process সংখ্যা (`pids`, যাতে fork bomb আটকায়) আর সময় (`timeout_s`, compile-এর জন্য ভাষাভেদে একটু বেশি)।
+- **শেষে container মুছে যায়** (`--rm`)। সময় পেরোলে `docker kill` দিয়ে থামানো হয়।
+
+সব সেটিং config-এর `sandbox:` অংশে থাকে (দেখুন `configs/spark.yaml`)।
+
+### ভাষা (১৭টা)
+
+python, javascript, typescript, java, c, c++, c#, go, rust, php, ruby, shell, perl, r, julia, swift, dart। সব image Docker-এর official library থেকে নেওয়া, শুধু C# Microsoft-এর registry থেকে। কোন ভাষা কোন image-এ চলে, তা `finetune/sandbox/runners.py`-এ আছে। Kotlin, Scala আর Lua-র official image নেই, তাই পরে যোগ হবে।
+
+### আগে image নামিয়ে রাখা
+
+প্রথমবার চালানোর আগে সব image নামিয়ে রাখুন। না হলে প্রথম কয়েকটা উত্তর `timeout` বা `error` হতে পারে।
+
+```bash
+python -c "from finetune.sandbox.runners import RUNNERS, image_ref; print('\n'.join(sorted({image_ref(r, 'docker.io/library') for r in RUNNERS.values()})))" | xargs -n1 docker pull
+```
+
+Docker Hub limit দিলে নিজের mirror ব্যবহার করুন। সেজন্য config-এ `sandbox.registry` বদলান (যেমন `mirror.gcr.io/library`)।
+
+`docker version` কাজ না করলে `execute` কিছু না চালিয়েই বন্ধ হয় (exit 1)।
+
+### Local backend শুধু test-এর জন্য
+
+`sandbox.backend: local` দিলে কোড এই মেশিনেই চলে, কোনো container ছাড়া। network বন্ধ থাকে (`unshare`) আর timeout থাকে, কিন্তু memory বা process-এর কোনো সীমা থাকে না। তাই `ILMA_UNSAFE_LOCAL_SANDBOX=1` না দিলে এটা চলে না। আসল মডেলের উত্তর এতে কখনো চালাবেন না।
+
+**এখনকার অবস্থা:**
+
+- এই development মেশিনে Docker Hub থেকে image নামানো বন্ধ। তাই এখানকার Python দিয়ে একটা ছোট image বানিয়ে আসল Docker-এ python চালিয়ে দেখা হয়েছে।
+  - pass/fail ঠিক আসে।
+  - user 65534।
+  - network বন্ধ।
+  - `/` read-only।
+  - timeout হলে container থাকে না।
+  - fork bomb ১২৬টা process-এ থেমে যায়।
+  - বেশি memory নিলে kill হয়।
+- ১৭টা ভাষার আসল image দিয়ে test GitHub Actions-এর `sandbox-tests` job-এ চলবে।
+- local backend দিয়ে ১২টা ভাষা এই মেশিনে test করা হয়েছে।
+
 ## Test
 
 GPU বা ইন্টারনেট ছাড়াই চলে:
@@ -110,4 +179,4 @@ GPU বা ইন্টারনেট ছাড়াই চলে:
 python -m pytest -q
 ```
 
-শুধু `requirements.txt` install থাকলে SFT-এর test গুলো skip হয়। সব test চালাতে আগে `pip install -r finetune/requirements-train.txt` করুন।
+শুধু `requirements.txt` install থাকলে SFT-এর test গুলো skip হয়। sandbox-এর local test চালাতে `ILMA_UNSAFE_LOCAL_SANDBOX=1` দিন। আসল Docker test চালাতে image নামিয়ে `ILMA_DOCKER_TESTS=1` দিন। সব test চালাতে আগে `pip install -r finetune/requirements-train.txt` করুন।
