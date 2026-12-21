@@ -98,3 +98,21 @@ def test_completion_cases_docker(lang):
     p = problem(lang, prompt, tests, stops)
     assert grade(b, p, right).status == "pass"
     assert grade(b, p, wrong).status == "fail"
+
+
+MBPP_TESTS = "assert add(1, 2) == 3\nassert add(5, 7) == 12\n"
+
+
+@pytest.mark.parametrize("prompt", [
+    "Write a function to add two numbers.\nassert add(1, 2) == 3\n",  # শুধু লেখা প্রশ্ন, কোড না
+    '"""\nWrite a function to add two numbers.\nassert add(1, 2) == 3\n"""\n',  # docstring আকারে
+])
+def test_completion_python_without_entry_point(monkeypatch, prompt):
+    # MBPP+-এ entry_point নেই, prompt প্রশ্নের লেখা: উত্তরের কোডই পুরো প্রোগ্রাম
+    from finetune.eval.program import reference_program
+    b = local(monkeypatch, "python")
+    p = problem("python", prompt, MBPP_TESTS)
+    assert grade(b, p, PY_FULL).status == "pass"
+    assert grade(b, p, PY_WRONG).status == "fail"
+    ref = BenchProblem(**{**p.__dict__, "reference": "def add(a, b):\n    return a + b\n"})
+    assert run_whole(b, RUNNERS["python"], reference_program(ref), MBPP_TESTS).status == "pass"

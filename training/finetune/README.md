@@ -11,7 +11,7 @@ Ilma-র নিজের code মডেল বানানোর pipeline। প
 | `sample` | মডেলকে দিয়ে প্রতিটা সমস্যার কয়েকটা উত্তর লেখানো | ✅ তৈরি (GPU লাগে; চালানো বাকি) |
 | `execute` | প্রতিটা উত্তর তার test-সহ আলাদা Docker container-এ চালানো | ✅ তৈরি (Docker আছে এমন যেকোনো Linux-এ) |
 | `dpo` | ঠিক আর ভুল উত্তর জোড়া করে শেখানো | ✅ তৈরি (GPU লাগে; চালানো বাকি) |
-| `eval` | base মডেলের সাথে score তুলনা | এখনো না |
+| `eval` | base, SFT আর DPO মডেলের score তুলনা, আর release gate | ✅ তৈরি (GPU আর Docker লাগে; চালানো বাকি) |
 | `export` | Ollama মডেল (`ilma-spark:1.0`) | এখনো না |
 
 ## ডেটা ধাপ চালানো
@@ -213,7 +213,66 @@ python -m finetune dpo      --config finetune/configs/spark.yaml   # GPU
 
 ### সৎভাবে বলা
 
-এই তিনটা ধাপ এখনো আসল GPU-তে চালানো হয়নি। test চলে ছোট random মডেল দিয়ে CPU-তে, আর ১৭টা ভাষার আসল image দিয়ে test GitHub Actions-এ চলবে। আসল রানে কত জোড়া হয় আর score কত বাড়ে, তা `eval` ধাপ (পরের plan) মাপবে।
+এই তিনটা ধাপ এখনো আসল GPU-তে চালানো হয়নি। test চলে ছোট random মডেল দিয়ে CPU-তে, আর ১৭টা ভাষার আসল image দিয়ে test GitHub Actions-এ চলবে। আসল রানে কত জোড়া হয় আর score কত বাড়ে, তা `eval` ধাপ মাপবে (নিচে)।
+
+## মূল্যায়ন আর release gate (`eval`)
+
+```bash
+python -m finetune eval --config finetune/configs/spark.yaml
+```
+
+তিনটা মডেল (base, `sft/adapter`, `dpo/adapter`) একই প্রশ্নে greedy উত্তর দেয় (temperature 0, একটা উত্তর = pass@1)। adapter না থাকলে সেই মডেল বাদ পড়ে; শেষ মডেল DPO, না থাকলে SFT। কিছুই না থাকলে "run the sft stage first"।
+
+### কী মাপা হয়
+
+- **HumanEval+ আর MBPP+** (Python): উত্তর + benchmark-এর নিজের test, sandbox-এ চলে।
+- **MultiPL-E** (১৮টা ভাষায় HumanEval আর MBPP): উত্তর থেকে benchmark যেমন চায় তেমন পুরো প্রোগ্রাম (`prompt + উত্তর + test`) বানিয়ে চালানো হয়। Lua, D, Racket, Scala-র runner নেই, তাই report-এ "not measured"।
+- **বাংলা প্রশ্নের সেট** (`finetune/eval/bangla_set.jsonl`, ১০০টা): কোড লেখা, ব্যাখ্যা আর error বোঝা। উত্তর বাংলায় কি না দেখা হয়, আর লেখার প্রশ্নে কোড test-সহ চলে। **এটা প্রথম খসড়া**: নিজে পড়ে দেখুন, ভুল বা অস্বাভাবিক প্রশ্ন ঠিক করুন।
+- **held-out loss**: `data/val.jsonl`-এ প্রতি ভাষায়, শুধু উত্তরের token-এ।
+
+score গুলো base, SFT আর DPO-কে **একে অপরের সাথে তুলনা করার জন্য**। chat উত্তর থেকে প্রোগ্রাম বানানোর নিয়ম আমাদের নিজের, তাই সংখ্যা public leaderboard-এর সাথে হুবহু মিলবে না।
+
+### release gate (`eval.gate`)
+
+শুধু সেই সারিগুলো গোনা হয় যেগুলো base আর শেষ মডেল দুটোতেই মাপা হয়েছে (প্রতি benchmark × ভাষা, যেখানে অন্তত `min_problems`টা প্রশ্ন আছে, আর `bangla`)।
+
+- গড় score base-এর চেয়ে `min_avg_gain`-এর (০) বেশি হতে হবে।
+- কোনো সারি `max_drop_points`-এর (২ পয়েন্ট) বেশি নামতে পারবে না।
+- `min_loss_rows`-এর (২০) বেশি val সারি আছে এমন কোনো ভাষার loss `max_loss_increase`-এর (০.০৫) বেশি বাড়তে পারবে না।
+
+সংখ্যাগুলো প্রথম আসল রানের পর বদলানো যাবে। ফলাফল `eval/gate.json`-এ; `export` (পরের plan) এটা মানবে।
+
+exit code: **0** gate pass, **3** gate fail (report তবু লেখা হয়), **1** error।
+
+### আউটপুট (`runs/spark/eval/`)
+
+- `report.md`: gate-এর রায় আর কারণ সবার আগে, তারপর প্রতি সারির score (base | sft | dpo | পার্থক্য), "not measured" তালিকা, loss টেবিল, বাংলা গণনা
+- `scores.json`, `gate.json`, `loss.json`
+- `<model>/answers.jsonl`, `results.jsonl`, `bangla.jsonl`: মাঝপথে থামলে একই command আবার চালান, শেষ হওয়া উত্তর আবার হয় না
+
+### reference self-check
+
+কোনো মডেল চালানোর আগে HumanEval+/MBPP+-এর নিজের সমাধান চালানো হয়। `reference_min_pass`-এর (৯৫%) কম pass করলে harness বা image ভাঙা, তাই eval থেমে যায়, সব মডেলকে ভুল করে ০ দেয় না। sandbox-এর error (Docker সমস্যা) কখনো fail হিসেবে গোনা হয় না; পরের রানে আবার চলে।
+
+জানা ঝুঁকি, প্রথম রানের আগে দেখুন:
+
+- evalplus-এর test `numpy` চাইতে পারে, যা `python:3.12-slim`-এ নেই। self-check থেমে গেলে একই নামে numpy-সহ image বানান (sandbox `--pull never` দিয়ে local image-টাই নেয়):
+
+  ```bash
+  printf 'FROM python:3.12-slim\nRUN pip install --no-cache-dir numpy\n' | docker build -t python:3.12-slim -
+  ```
+
+- MultiPL-E-এর Perl test `Test::Deep` চায়, যা `perl:5.40-slim`-এ নেই:
+
+  ```bash
+  printf 'FROM perl:5.40-slim\nRUN cpanm -n Test::Deep\n' | docker build -t perl:5.40-slim -
+  ```
+
+- dataset-এর field নাম (`spark.yaml`-এ `# verify on huggingface.co`) আসল রানের আগে Hugging Face-এ মিলিয়ে নিন।
+
+### সৎভাবে বলা
+
+`eval` এখনো আসল GPU-তে চালানো হয়নি। test চলে ছোট random মডেল দিয়ে CPU-তে; `tests/finetune/test_full_run.py` data থেকে eval পর্যন্ত পুরো pipeline একবারে চালায়।
 
 ## Test
 

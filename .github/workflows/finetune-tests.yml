@@ -48,4 +48,4 @@ jobs:
       - working-directory: training
         env:
           ILMA_DOCKER_TESTS: "1"
-        run: python -m pytest tests/finetune/test_backend.py tests/finetune/test_harness.py -q
+        run: python -m pytest tests/finetune/test_backend.py tests/finetune/test_harness.py tests/finetune/test_eval_program.py -q

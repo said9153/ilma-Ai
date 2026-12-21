@@ -71,7 +71,7 @@ CPU-তে ১৫০০ ধাপ (প্রায় ৬ মিনিট) ট�
 - [ ] **ধাপ ৩:** Open-source base model (Qwen2.5-Coder / DeepSeek-Coder) নিজের PC-তে চালানো
 - [x] **ধাপ ৪:** কোড আর বহুভাষার ডেটা জোগাড় ও পরিষ্কার করা ([finetune/README.md](finetune/README.md))
 - [ ] **ধাপ ৫:** LoRA দিয়ে fine-tune করে Ilma AI-এর পরিচয় তৈরি (কোড তৈরি, GPU-তে আসল রান বাকি: [finetune/README.md](finetune/README.md))
-- [ ] **ধাপ ৬:** Ilma AI Think, মানে reasoning আর RL (কোড চালিয়ে reward)। কোড চালানোর sandbox (`execute`), test-সহ সমস্যা (`problems`), নমুনা (`sample`) আর DPO-এর কোড লেখা হয়েছে; আসল GPU-তে চালানো এখনো বাকি: [finetune/README.md](finetune/README.md)
+- [ ] **ধাপ ৬:** Ilma AI Think, মানে reasoning আর RL (কোড চালিয়ে reward)। কোড চালানোর sandbox (`execute`), test-সহ সমস্যা (`problems`), নমুনা (`sample`), DPO আর মূল্যায়ন (`eval`, release gate-সহ)-এর কোড লেখা হয়েছে; আসল GPU-তে চালানো এখনো বাকি: [finetune/README.md](finetune/README.md)
 - [ ] **ধাপ ৭:** Ilma AI Memory, মানে RAG আর vector database
 - [ ] **ধাপ ৮:** Ilma AI Fix, মানে কোড চালানো আর error ঠিক করার agent
 - [ ] **ধাপ ৯:** Ilma Chat, মানে ওয়েব ইন্টারফেস

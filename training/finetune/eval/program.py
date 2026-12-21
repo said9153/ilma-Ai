@@ -69,8 +69,11 @@ def _cut_at_stop(text: str, stops: list[str]) -> str:
 
 
 def _python_program(problem: BenchProblem, code: str) -> str:
+    if problem.entry_point is None:
+        # MBPP+-এর মতো: prompt শুধু প্রশ্নের লেখা (কোড না-ও হতে পারে), তাই উত্তরের কোডই পুরো প্রোগ্রাম
+        return code.strip("\n") + "\n"
     prompt = problem.prompt
-    defines = problem.entry_point is None or re.search(rf"^\s*def\s+{re.escape(problem.entry_point)}\s*\(", code, re.M)
+    defines = re.search(rf"^\s*def\s+{re.escape(problem.entry_point)}\s*\(", code, re.M)
     # prompt-এর docstring-ওয়ালা function নিজেই সম্পূর্ণ, পরে লেখা একই নামের function সেটাকে বদলে দেয়
     return prompt.rstrip("\n") + ("\n\n\n" + code.strip("\n") if defines else "\n" + code.rstrip()) + "\n"
 

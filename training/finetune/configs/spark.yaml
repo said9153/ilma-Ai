@@ -214,3 +214,53 @@ dpo:
   bf16: true
   quantize_4bit: false    # Flow (7B) এক GPU-তে চালাতে true (QLoRA)
   seed: 1234
+
+# মূল্যায়ন আর release gate (python -m finetune eval --config ...)
+# base, sft, dpo — তিনটা মডেলই একই প্রশ্নে greedy উত্তর দেয় (pass@1); উত্তর sandbox-এ test দিয়ে চলে।
+# প্রতিটা benchmark-এর hf_id উপরের eval_sets-এও আছে, তাই এগুলো কখনো training-এ ঢোকে না।
+eval:
+  benchmarks:
+    # verify on huggingface.co: split, field names
+    - name: humanevalplus
+      hf_id: evalplus/humanevalplus
+      split: test
+      license: apache-2.0
+      format: benchmark
+      fields: {prompt: prompt, tests: test, entry_point: entry_point, reference: canonical_solution}
+    # entry_point নেই: উত্তরের কোডই পুরো প্রোগ্রাম, test function-কে নাম ধরে ডাকে
+    # verify on huggingface.co: split, field names (test_imports লাগলে test-এর সাথে জুড়তে হবে)
+    - name: mbppplus
+      hf_id: evalplus/mbppplus
+      split: test
+      license: apache-2.0
+      format: benchmark
+      fields: {prompt: prompt, tests: test, reference: code}
+    # ১৮টা ভাষা; lua, d, rkt, scala-র runner নেই, তাই report-এ "not measured"
+    # verify on huggingface.co: subset names, split, field names
+    - name: multipl-e
+      hf_id: nuprl/MultiPL-E
+      subsets: [humaneval-cpp, humaneval-cs, humaneval-d, humaneval-go, humaneval-java, humaneval-jl, humaneval-js, humaneval-lua, humaneval-php, humaneval-pl, humaneval-r, humaneval-rb, humaneval-rkt, humaneval-rs, humaneval-scala, humaneval-sh, humaneval-swift, humaneval-ts,
+                mbpp-cpp, mbpp-cs, mbpp-d, mbpp-go, mbpp-java, mbpp-jl, mbpp-js, mbpp-lua, mbpp-php, mbpp-pl, mbpp-r, mbpp-rb, mbpp-rkt, mbpp-rs, mbpp-scala, mbpp-sh, mbpp-swift, mbpp-ts]
+      split: test
+      license: see-dataset-card
+      format: benchmark
+      fields: {prompt: prompt, tests: tests, stop_tokens: stop_tokens}
+  models: [base, sft, dpo]  # adapter না থাকলে সেই মডেল বাদ পড়ে
+  max_problems: null        # প্রতি benchmark × ভাষায় সর্বোচ্চ কতটা প্রশ্ন; null = সব
+  max_tokens: 1024
+  engine: vllm
+  tensor_parallel_size: 1
+  max_model_len: 4096
+  gpu_memory_utilization: 0.9
+  chunk_size: 256           # এতগুলো উত্তর একসাথে বানিয়ে, চালিয়ে, লিখে রাখা হয় (মাঝপথে থামলে আবার চালালে এখান থেকে)
+  loss_max_rows: 200        # প্রতি ভাষায় val.jsonl-এর এতগুলো সারিতে loss
+  loss_batch_size: 4
+  seed: 1234
+  # bangla_set বাদ দিলে নিজের বাংলা প্রশ্নের সেট (finetune/eval/bangla_set.jsonl) ব্যবহার হয়
+  gate:
+    max_drop_points: 2.0     # কোনো সারি (benchmark × ভাষা, বা bangla) এর বেশি নামলে fail — spec 7; প্রথম আসল রানের পর বদলান
+    min_avg_gain: 0.0        # গড় base-এর চেয়ে এর বেশি হতে হবে
+    max_loss_increase: 0.05  # কোনো ভাষার val loss এর বেশি (nats) বাড়লে fail
+    min_loss_rows: 20        # এর কম val সারির ভাষা loss নিয়মে গোনা হয় না
+    min_problems: 20         # এর কম প্রশ্নের সারি "not measured"
+    reference_min_pass: 0.95 # benchmark-এর নিজের সমাধান এর কম pass করলে harness/image ভাঙা, eval থামে
