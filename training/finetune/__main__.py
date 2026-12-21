@@ -43,6 +43,8 @@ def main(argv: list[str] | None = None) -> int:
         return _sample(args.config)
     if args.stage == "dpo":
         return _dpo(args.config, args.resume)
+    if args.stage == "eval":
+        return _eval(args.config)
     if args.stage != "data":
         print(f"stage '{args.stage}' is not implemented yet", file=sys.stderr)
         return 2
@@ -250,6 +252,62 @@ def _execute(config: str) -> int:
     print(f"samples: {report.total} (already done before this run: {report.done_before})")
     print(f"report: {cfg.work_dir / 'execute' / 'report.md'}")
     return 0
+
+
+def _eval(config: str) -> int:
+    from finetune.config import ConfigError, load_config
+    from finetune.data import sources
+    from finetune.data.pipeline import EmptyStageError
+    from finetune.eval import stage
+    from finetune.execute.stage import make_backend
+    from finetune.sandbox.runners import runner_for
+
+    try:
+        cfg = load_config(config)
+        ec = cfg.eval
+        adapters = stage.eval_adapters(cfg)
+        final = stage.final_model(adapters)  # মডেল নামানোর আগেই
+        from finetune.eval.bangla import load_bangla_set
+        bangla_langs = [q.language for q in load_bangla_set(ec.bangla_set) if q.tests] if ec.bangla_set else []
+        bench_langs = [lang for b in ec.benchmarks for lang in _bench_languages(b)]
+        if not _docker_ready(cfg, sorted({lang for lang in bench_langs + bangla_langs if runner_for(lang)})):
+            return 1
+        backend = make_backend(cfg)
+
+        def generators():
+            if ec.engine == "vllm":
+                from finetune.generate import vllm_multi
+                return vllm_multi(cfg.base_model, adapters=adapters, lora_rank=cfg.sft.lora_r,
+                                  max_tokens=ec.max_tokens, tensor_parallel_size=ec.tensor_parallel_size,
+                                  max_model_len=ec.max_model_len, gpu_memory_utilization=ec.gpu_memory_utilization,
+                                  seed=ec.seed)
+            from finetune.generate import hf_chat
+            return {name: hf_chat(cfg.base_model, adapter=path, temperature=0.0, top_p=1.0,
+                                  max_tokens=ec.max_tokens, seed=ec.seed) for name, path in adapters.items()}
+
+        result = stage.run_eval(cfg, sources.hf_loader, backend, generators)
+    except ImportError as e:
+        print(f"error: libraries missing (vllm needs a GPU machine): pip install -r finetune/requirements-train.txt ({e})",
+              file=sys.stderr)
+        return 1
+    except (ConfigError, EmptyStageError, RuntimeError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    print(f"final model: {final}")
+    print(f"gate: {'PASSED' if result.passed else 'FAILED'} "
+          f"(average {result.final_avg:.1f}, base {result.base_avg:.1f})")
+    for reason in result.reasons:
+        print(f"  - {reason}")
+    print(f"report: {cfg.work_dir / 'eval' / 'report.md'}")
+    return 0 if result.passed else 3
+
+
+def _bench_languages(spec) -> list[str]:
+    """benchmark-এর ভাষা, Docker image আগে থেকে দেখার জন্য: subset-এর শেষ অংশ, না থাকলে python।"""
+    from finetune.eval.bench import _language
+    if not spec.subsets:
+        return ["python"]
+    return [_language(s.rsplit("-", 1)[-1]) for s in spec.subsets]
 
 
 if __name__ == "__main__":

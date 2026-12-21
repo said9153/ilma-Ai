@@ -6,8 +6,8 @@ TINY = "finetune/configs/tiny.yaml"
 
 
 def test_unimplemented_stage_exits_2(capsys):
-    assert main(["eval", "--config", TINY]) == 2
-    assert "stage 'eval' is not implemented yet" in capsys.readouterr().err
+    assert main(["export", "--config", TINY]) == 2
+    assert "stage 'export' is not implemented yet" in capsys.readouterr().err
 
 
 def test_unknown_stage_errors():
@@ -155,3 +155,48 @@ def test_dpo_cli_without_sft_adapter_exits_1(make_config, capsys):
     pytest.importorskip("trl")
     assert main(["dpo", "--config", str(make_config())]) == 1
     assert "run the sft stage first" in capsys.readouterr().err
+
+
+EVAL_CLI = """
+eval_sets:
+  - {name: hep, hf_id: evalplus/humanevalplus, split: test, license: mit, format: instruction,
+     fields: {instruction: prompt, response: canonical_solution}}
+sandbox: {backend: local}
+eval:
+  engine: hf
+  max_tokens: 8
+  loss_max_rows: 2
+  gate: {min_problems: 2}
+  benchmarks:
+    - {name: hep, hf_id: evalplus/humanevalplus, split: test, license: mit, format: benchmark,
+       fields: {prompt: prompt, tests: test, entry_point: entry_point, reference: canonical_solution}}
+"""
+
+
+def test_eval_cli_tiny_exit_code(make_config, write_rows, tiny_adapter, monkeypatch, capsys):
+    from finetune.data import sources
+
+    from .conftest import row
+    monkeypatch.setenv("ILMA_UNSAFE_LOCAL_SANDBOX", "1")
+    he = [{"prompt": f"def f{i}():\n    \"\"\"doc\"\"\"\n", "entry_point": f"f{i}",
+           "test": f"def check(candidate):\n    assert candidate() == {i}\n", "canonical_solution": f"    return {i}\n"}
+          for i in range(2)]
+    monkeypatch.setattr(sources, "hf_loader", lambda spec, subset, split: he)
+    write_rows("data/val.jsonl", [dict(row(i), language="python") for i in range(2)])
+    code = main(["eval", "--config", str(make_config(EVAL_CLI))])
+    out = capsys.readouterr().out
+    assert code in (0, 3)
+    assert (tiny_adapter.parents[1] / "eval" / "gate.json").exists()
+    assert "report.md" in out and "final model: sft" in out
+
+
+def test_eval_cli_without_adapter_exits_1(make_config, capsys):
+    assert main(["eval", "--config", str(make_config("eval: {engine: hf, benchmarks: []}"))]) == 1
+    assert "run the sft stage first" in capsys.readouterr().err
+
+
+def test_eval_cli_without_docker_exits_1(make_config, tiny_adapter, monkeypatch, capsys):
+    from finetune.sandbox import backend
+    monkeypatch.setattr(backend, "docker_available", lambda: "no docker")
+    assert main(["eval", "--config", str(make_config("sandbox: {backend: docker}\neval: {engine: hf, benchmarks: []}"))]) == 1
+    assert "docker is not available: no docker" in capsys.readouterr().err
