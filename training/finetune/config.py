@@ -49,6 +49,40 @@ class MixConfig:
 
 
 @dataclass(frozen=True)
+class TrainConfig:
+    """SFT (LoRA) সেটিং। Flow-এ quantize_4bit: true দিলে QLoRA।"""
+    lora_r: int = 16
+    lora_alpha: int = 32
+    lora_dropout: float = 0.05
+    target_modules: str | list[str] = "all-linear"
+    learning_rate: float = 2e-4
+    epochs: float = 2.0
+    batch_size: int = 4
+    grad_accum: int = 8
+    max_length: int = 4096
+    warmup_ratio: float = 0.03
+    logging_steps: int = 10
+    eval_steps: int = 500
+    save_steps: int = 500
+    save_total_limit: int = 3
+    bf16: bool = True
+    quantize_4bit: bool = False
+    max_steps: int = -1  # -1 মানে epochs অনুযায়ী
+    seed: int = 1234
+
+
+@dataclass(frozen=True)
+class BanglaConfig:
+    """উত্তরের ব্যাখ্যা বাংলায় লেখানোর সেটিং (কোড অপরিবর্তিত)।"""
+    share: float = 0.05
+    model: str = "Qwen/Qwen2.5-Coder-32B-Instruct"
+    min_bangla_ratio: float = 0.5
+    max_tokens: int = 2048
+    review_samples: int = 30
+    seed: int = 1234
+
+
+@dataclass(frozen=True)
 class Config:
     name: str
     base_model: str
@@ -58,6 +92,8 @@ class Config:
     clean: CleanConfig
     mix: MixConfig
     system_prompt: str
+    sft: TrainConfig = field(default_factory=TrainConfig)
+    bangla: BanglaConfig = field(default_factory=BanglaConfig)
 
 
 def _require(d: dict, key: str, where: str) -> Any:
@@ -120,6 +156,27 @@ def load_config(path: str | Path) -> Config:
     if not 0 < clean.minhash_threshold <= 1:
         raise ConfigError("clean.minhash_threshold must be in (0, 1]")
 
+    sft = _sub(TrainConfig, raw.get("sft"), "sft")
+    for key in ("lora_r", "lora_alpha", "batch_size", "grad_accum", "logging_steps",
+                "eval_steps", "save_steps", "save_total_limit"):
+        if getattr(sft, key) < 1:
+            raise ConfigError(f"sft.{key} must be >= 1, got {getattr(sft, key)}")
+    for key in ("learning_rate", "epochs"):
+        if getattr(sft, key) <= 0:
+            raise ConfigError(f"sft.{key} must be > 0, got {getattr(sft, key)}")
+    if sft.max_length < 64:
+        raise ConfigError(f"sft.max_length must be >= 64, got {sft.max_length}")
+    if not 0 <= sft.lora_dropout < 1 or not 0 <= sft.warmup_ratio < 1:
+        raise ConfigError("sft.lora_dropout and sft.warmup_ratio must be in [0, 1)")
+
+    bangla = _sub(BanglaConfig, raw.get("bangla"), "bangla")
+    if not 0 <= bangla.share <= 1:
+        raise ConfigError(f"bangla.share must be in [0, 1], got {bangla.share}")
+    if not 0 <= bangla.min_bangla_ratio <= 1:
+        raise ConfigError(f"bangla.min_bangla_ratio must be in [0, 1], got {bangla.min_bangla_ratio}")
+    if bangla.max_tokens < 1 or bangla.review_samples < 0:
+        raise ConfigError("bangla.max_tokens must be >= 1 and bangla.review_samples >= 0")
+
     work_dir = Path(raw["work_dir"])
     if not work_dir.is_absolute():
         work_dir = (path.parent / work_dir).resolve()
@@ -133,4 +190,6 @@ def load_config(path: str | Path) -> Config:
         clean=clean,
         mix=mix,
         system_prompt=str(raw["system_prompt"]),
+        sft=sft,
+        bangla=bangla,
     )

@@ -16,3 +16,17 @@ mix:
   min_examples: 3
   max_repeat: 2
   val_fraction: 0.2
+sft:
+  lora_r: 4
+  lora_alpha: 8
+  batch_size: 2
+  grad_accum: 1
+  max_length: 256
+  max_steps: 3
+  eval_steps: 2
+  save_steps: 2
+  logging_steps: 1
+  bf16: false
+bangla:
+  share: 0.5
+  review_samples: 2

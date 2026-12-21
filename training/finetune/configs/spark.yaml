@@ -99,3 +99,35 @@ mix:
   max_repeat: 3
   val_fraction: 0.01
   seed: 1234
+
+# SFT: LoRA দিয়ে instruction training (python -m finetune sft --config ...)
+sft:
+  lora_r: 16              # LoRA-র আকার; বড় হলে বেশি শেখে, বেশি মেমরি লাগে
+  lora_alpha: 32          # সাধারণত lora_r-এর দ্বিগুণ
+  lora_dropout: 0.05
+  target_modules: all-linear   # সব linear layer-এ LoRA
+  learning_rate: 2.0e-4
+  epochs: 2               # পুরো ডেটা কতবার দেখবে
+  batch_size: 4           # একবারে GPU-তে কতটা উদাহরণ
+  grad_accum: 8           # আসল batch = batch_size × grad_accum = 32
+  max_length: 4096        # এর চেয়ে লম্বা উদাহরণ কেটে ছোট হয়
+  warmup_ratio: 0.03
+  logging_steps: 10
+  eval_steps: 500         # কত step পরপর val loss মাপা হবে
+  save_steps: 500         # কত step পরপর checkpoint (--resume এখান থেকে চলে)
+  save_total_limit: 3     # শুধু শেষ ৩টা checkpoint রাখা হয়
+  bf16: true
+  quantize_4bit: false    # Flow (7B)-এ true: QLoRA, ২৪ GB GPU-তে চলে
+  max_steps: -1           # -1 মানে epochs অনুযায়ী চলবে
+  seed: 1234
+
+# বাংলা ব্যাখ্যা (python -m finetune bangla --config ...)
+# খরচ: share 0.05 মানে ~১০ লাখ উদাহরণের ~৫০ হাজারটা 32B মডেল দিয়ে নতুন করে লেখা,
+# GPU-তে কয়েক ঘণ্টা। প্রথম review.md পড়ে ভালো লাগলে তবেই বাড়াবেন।
+bangla:
+  share: 0.05
+  model: Qwen/Qwen2.5-Coder-32B-Instruct
+  min_bangla_ratio: 0.5   # কোড বাদে লেখার অন্তত অর্ধেক অক্ষর বাংলা হতে হবে
+  max_tokens: 2048
+  review_samples: 30      # review.md-তে কয়টা নমুনা, মানুষ পড়ে দেখার জন্য
+  seed: 1234
