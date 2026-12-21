@@ -136,3 +136,16 @@ bangla:
   max_model_len: 8192
   gpu_memory_utilization: 0.9
   seed: 1234
+
+# কোড চালিয়ে দেখা (python -m finetune execute --config ...)
+# প্রতিটা সমাধান আলাদা Docker container-এ: নেটওয়ার্ক বন্ধ, root না, সীমিত CPU/RAM/সময়, শেষে মুছে ফেলা।
+sandbox:
+  backend: docker         # local শুধু test-এর জন্য, নিরাপদ না
+  registry: docker.io/library   # Docker Hub limit দিলে: public.ecr.aws/docker/library
+  timeout_s: 10           # প্রতিটা প্রোগ্রাম চলার সময়; compile-এর ভাষায় আরও কিছু যোগ হয়
+  memory_mb: 512
+  cpus: 1.0
+  pids: 128               # fork bomb আটকায়
+  tmpfs_mb: 256           # container-এর ভেতরে লেখার জায়গা (/tmp)
+  workers: 8              # একসাথে কয়টা container
+  output_chars: 2000      # stdout/stderr এর বেশি হলে শেষের অংশ রাখা হয়

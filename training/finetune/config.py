@@ -88,6 +88,20 @@ class BanglaConfig:
 
 
 @dataclass(frozen=True)
+class SandboxConfig:
+    """কোড চালানোর sandbox। docker = আসল; local = শুধু test-এর জন্য (নিরাপদ না)।"""
+    backend: Literal["docker", "local"] = "docker"
+    registry: str = "docker.io/library"
+    timeout_s: int = 10
+    memory_mb: int = 512
+    cpus: float = 1.0
+    pids: int = 128
+    tmpfs_mb: int = 256
+    workers: int = 8
+    output_chars: int = 2000
+
+
+@dataclass(frozen=True)
 class Config:
     name: str
     base_model: str
@@ -99,6 +113,7 @@ class Config:
     system_prompt: str
     sft: TrainConfig = field(default_factory=TrainConfig)
     bangla: BanglaConfig = field(default_factory=BanglaConfig)
+    sandbox: SandboxConfig = field(default_factory=SandboxConfig)
 
 
 def _require(d: dict, key: str, where: str) -> Any:
@@ -188,6 +203,16 @@ def load_config(path: str | Path) -> Config:
     if not 0 < bangla.gpu_memory_utilization <= 1:
         raise ConfigError("bangla.gpu_memory_utilization must be in (0, 1]")
 
+    sandbox = _sub(SandboxConfig, raw.get("sandbox"), "sandbox")
+    if sandbox.backend not in ("docker", "local"):
+        raise ConfigError(f"sandbox.backend must be 'docker' or 'local', got '{sandbox.backend}'")
+    for key, low in (("timeout_s", 1), ("pids", 1), ("workers", 1), ("memory_mb", 64), ("tmpfs_mb", 16),
+                     ("output_chars", 0)):
+        if getattr(sandbox, key) < low:
+            raise ConfigError(f"sandbox.{key} must be >= {low}, got {getattr(sandbox, key)}")
+    if sandbox.cpus <= 0:
+        raise ConfigError(f"sandbox.cpus must be > 0, got {sandbox.cpus}")
+
     work_dir = Path(raw["work_dir"])
     if not work_dir.is_absolute():
         work_dir = (path.parent / work_dir).resolve()
@@ -203,4 +228,5 @@ def load_config(path: str | Path) -> Config:
         system_prompt=str(raw["system_prompt"]),
         sft=sft,
         bangla=bangla,
+        sandbox=sandbox,
     )

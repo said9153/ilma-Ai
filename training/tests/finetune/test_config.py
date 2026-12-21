@@ -100,3 +100,18 @@ def test_bangla_share_range(tmp_path):
     with pytest.raises(ConfigError, match="bangla.min_bangla_ratio"):
         load_config(write(tmp_path, extra="bangla: {min_bangla_ratio: -0.1}"))
     assert load_config(write(tmp_path, extra="bangla: {share: 0}")).bangla.share == 0
+
+
+def test_sandbox_defaults(tmp_path):
+    from finetune.config import SandboxConfig
+    cfg = load_config(write(tmp_path))
+    assert cfg.sandbox == SandboxConfig()
+    assert cfg.sandbox.timeout_s == 10 and cfg.sandbox.backend == "docker"
+
+
+@pytest.mark.parametrize("key,value", [
+    ("backend", "podman"), ("timeout_s", 0), ("memory_mb", 32), ("workers", 0), ("output_chars", -1),
+])
+def test_sandbox_rejects_bad_values(tmp_path, key, value):
+    with pytest.raises(ConfigError, match=f"sandbox.{key}"):
+        load_config(write(tmp_path, extra=f"sandbox: {{{key}: {value}}}"))

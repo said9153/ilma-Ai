@@ -30,3 +30,7 @@ sft:
 bangla:
   share: 0.5
   review_samples: 2
+sandbox:
+  backend: local
+  timeout_s: 5
+  workers: 2
