@@ -43,3 +43,9 @@ def write_rows(tmp_path):
         write_jsonl(path, rows)
         return path
     return _write
+
+
+@pytest.fixture(autouse=True)
+def _offline(monkeypatch):
+    # test-এ কখনো Hugging Face-এ যাওয়া হবে না
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")

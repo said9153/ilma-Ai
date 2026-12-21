@@ -6,8 +6,8 @@ TINY = "finetune/configs/tiny.yaml"
 
 
 def test_unimplemented_stage_exits_2(capsys):
-    assert main(["sft", "--config", TINY]) == 2
-    assert "stage 'sft' is not implemented yet" in capsys.readouterr().err
+    assert main(["sample", "--config", TINY]) == 2
+    assert "stage 'sample' is not implemented yet" in capsys.readouterr().err
 
 
 def test_unknown_stage_errors():
@@ -27,3 +27,18 @@ def test_bangla_stage_without_gpu_exits_1(make_config, write_rows, monkeypatch, 
     write_rows("data/sft.jsonl", [row(0)])
     assert main(["bangla", "--config", str(make_config())]) == 1
     assert "vllm is not installed" in capsys.readouterr().err
+
+
+def test_sft_stage_runs_on_tiny(make_config, write_rows, capsys):
+    pytest.importorskip("trl")
+    from .conftest import row
+    write_rows("data/sft.jsonl", [row(i) for i in range(4)])
+    write_rows("data/val.jsonl", [row(9)])
+    assert main(["sft", "--config", str(make_config())]) == 0
+    assert "adapter:" in capsys.readouterr().out
+
+
+def test_sft_before_data_exits_1(make_config, capsys):
+    pytest.importorskip("trl")
+    assert main(["sft", "--config", str(make_config())]) == 1
+    assert "run the data stage first" in capsys.readouterr().err

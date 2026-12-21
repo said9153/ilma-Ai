@@ -12,10 +12,13 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m finetune", description="Ilma AI fine-tune pipeline")
     parser.add_argument("stage", choices=STAGES)
     parser.add_argument("--config", required=True, help="YAML config ফাইল")
+    parser.add_argument("--resume", action="store_true", help="sft: শেষ checkpoint থেকে আবার শুরু")
     args = parser.parse_args(argv)
 
     if args.stage == "bangla":
         return _bangla(args.config)
+    if args.stage == "sft":
+        return _sft(args.config, args.resume)
     if args.stage != "data":
         print(f"stage '{args.stage}' is not implemented yet", file=sys.stderr)
         return 2
@@ -56,6 +59,28 @@ def _bangla(config: str) -> int:
     for key, value in vars(report).items():
         print(f"{key:>14}: {value}")
     print(f"review: {cfg.work_dir / 'bangla' / 'review.md'}")
+    return 0
+
+
+def _sft(config: str, resume: bool) -> int:
+    from finetune.config import ConfigError, load_config
+    from finetune.data.pipeline import EmptyStageError
+
+    try:
+        from finetune.sft.train import run_sft
+        cfg = load_config(config)
+        report = run_sft(cfg, resume=resume)
+    except ImportError as e:
+        print(f"error: training libraries missing: pip install -r finetune/requirements-train.txt ({e})",
+              file=sys.stderr)
+        return 1
+    except (ConfigError, EmptyStageError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    for key, value in vars(report).items():
+        if key != "adapter":
+            print(f"{key:>14}: {value}")
+    print(f"adapter: {report.adapter}")
     return 0
 
 
