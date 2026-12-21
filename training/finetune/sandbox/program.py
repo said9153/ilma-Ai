@@ -1,4 +1,4 @@
-"""মডেলের উত্তর থেকে সমাধানের কোড বের করা, আর তার পরে সমস্যার test জুড়ে চালানোর প্রোগ্রাম বানানো।"""
+"""মডেলের উত্তর থেকে সমাধানের কোড বের করা। test-এর সাথে কীভাবে সাজানো হয়, তা harness.py-তে।"""
 
 from __future__ import annotations
 
@@ -15,7 +15,3 @@ def extract_code(response: str, language: str) -> str | None:
         elif canonical(tag) == language:
             return code
     return untagged
-
-
-def build_program(code: str, tests: str) -> str:
-    return code.rstrip() + "\n\n" + tests.strip() + "\n"

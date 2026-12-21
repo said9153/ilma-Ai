@@ -7,7 +7,7 @@ import pytest
 
 from finetune.config import SandboxConfig
 from finetune.sandbox import backend as B
-from finetune.sandbox.program import build_program
+from finetune.sandbox.harness import assemble
 from finetune.sandbox.runners import RUNNERS
 
 from .sandbox_cases import CASES
@@ -49,13 +49,13 @@ def test_truncates_output():
 
 def test_docker_missing_is_error(monkeypatch):
     monkeypatch.setenv("PATH", "")
-    r = B.DockerBackend(SandboxConfig()).run(RUNNERS["python"], "print(1)\n")
+    r = B.DockerBackend(SandboxConfig()).run(RUNNERS["python"], {"main.py": "print(1)\n"})
     assert r.status == "error"
 
 
 def test_docker_daemon_failure_is_error(monkeypatch):
     monkeypatch.setattr(B, "_bounded_run", lambda argv, timeout, limit, **kw: (125, b"", b"Unable to find image", False, False))
-    r = B.DockerBackend(SandboxConfig()).run(RUNNERS["python"], "print(1)\n")
+    r = B.DockerBackend(SandboxConfig()).run(RUNNERS["python"], {"main.py": "print(1)\n"})
     assert r.status == "error" and "Unable to find image" in r.stderr
 
 
@@ -68,7 +68,7 @@ def test_docker_timeout_kills_container(monkeypatch):
         calls.append(argv)
         return subprocess.CompletedProcess(argv, 0, "", "")
     monkeypatch.setattr(B.subprocess, "run", fake_run)
-    r = B.DockerBackend(SandboxConfig()).run(RUNNERS["python"], "while True: pass\n")
+    r = B.DockerBackend(SandboxConfig()).run(RUNNERS["python"], {"main.py": "while True: pass\n"})
     name = calls[0][calls[0].index("--name") + 1]
     assert r.status == "timeout"
     assert ["docker", "kill", name] in calls
@@ -103,7 +103,7 @@ def _need_tool(lang):
 def test_local_pass(local, lang):
     _need_tool(lang)
     code, good, _ = CASES[lang]
-    r = local.run(RUNNERS[lang], build_program(code, good))
+    r = local.run(RUNNERS[lang], assemble(lang, code, good))
     assert r.status == "pass", r.stderr
 
 
@@ -111,7 +111,7 @@ def test_local_pass(local, lang):
 def test_local_fail(local, lang):
     _need_tool(lang)
     code, _, bad = CASES[lang]
-    r = local.run(RUNNERS[lang], build_program(code, bad))
+    r = local.run(RUNNERS[lang], assemble(lang, code, bad))
     assert r.status == "fail", r.stderr
 
 
@@ -119,7 +119,7 @@ def test_local_timeout(monkeypatch):
     monkeypatch.setenv("ILMA_UNSAFE_LOCAL_SANDBOX", "1")
     import time
     start = time.monotonic()
-    r = B.LocalBackend(SandboxConfig(backend="local", timeout_s=1)).run(RUNNERS["python"], "while True:\n    pass\n")
+    r = B.LocalBackend(SandboxConfig(backend="local", timeout_s=1)).run(RUNNERS["python"], {"main.py": "while True:\n    pass\n"})
     assert r.status == "timeout" and time.monotonic() - start < 5
 
 
@@ -127,7 +127,7 @@ def test_local_timeout(monkeypatch):
 def test_local_no_network(local):
     prog = ("import socket, sys\ntry:\n    socket.create_connection(('1.1.1.1', 80), timeout=2)\n"
             "except OSError:\n    sys.exit(3)\n")
-    r = local.run(RUNNERS["python"], prog)
+    r = local.run(RUNNERS["python"], {"main.py": prog})
     assert r.status == "fail" and r.exit_code == 3
 
 
@@ -145,7 +145,7 @@ def docker():
 @pytest.mark.parametrize("lang", sorted(CASES))
 def test_docker_pass(docker, lang):
     code, good, _ = CASES[lang]
-    r = docker.run(RUNNERS[lang], build_program(code, good))
+    r = docker.run(RUNNERS[lang], assemble(lang, code, good))
     assert r.status == "pass", r.stderr
 
 
@@ -153,7 +153,7 @@ def test_docker_pass(docker, lang):
 @pytest.mark.parametrize("lang", sorted(CASES))
 def test_docker_fail(docker, lang):
     code, _, bad = CASES[lang]
-    r = docker.run(RUNNERS[lang], build_program(code, bad))
+    r = docker.run(RUNNERS[lang], assemble(lang, code, bad))
     assert r.status == "fail", r.stderr
 
 
@@ -161,13 +161,13 @@ def test_docker_fail(docker, lang):
 def test_docker_no_network(docker):
     prog = ("import socket, sys\ntry:\n    socket.create_connection(('1.1.1.1', 80), timeout=2)\n"
             "except OSError:\n    sys.exit(3)\n")
-    r = docker.run(RUNNERS["python"], prog)
+    r = docker.run(RUNNERS["python"], {"main.py": prog})
     assert r.status == "fail" and r.exit_code == 3
 
 
 @docker_only
 def test_docker_timeout_leaves_no_container():
-    r = B.DockerBackend(SandboxConfig(timeout_s=2)).run(RUNNERS["python"], "while True:\n    pass\n")
+    r = B.DockerBackend(SandboxConfig(timeout_s=2)).run(RUNNERS["python"], {"main.py": "while True:\n    pass\n"})
     assert r.status == "timeout"
     left = subprocess.run(["docker", "ps", "-aq", "--filter", "name=ilma-sbx-"], capture_output=True, text=True)
     assert left.stdout.strip() == ""
@@ -175,7 +175,7 @@ def test_docker_timeout_leaves_no_container():
 
 @docker_only
 def test_docker_runs_as_nobody(docker):
-    r = docker.run(RUNNERS["python"], "import os\nprint(os.getuid())\n")
+    r = docker.run(RUNNERS["python"], {"main.py": "import os\nprint(os.getuid())\n"})
     assert r.status == "pass" and r.stdout.strip() == "65534"
 
 
@@ -192,7 +192,7 @@ def test_src_dir_readable_by_nobody(monkeypatch):
         seen["file"] = oct((src / "main.py").stat().st_mode & 0o777)
         return 0, b"", b"", False, False
     monkeypatch.setattr(B, "_bounded_run", fake)
-    B.DockerBackend(SandboxConfig()).run(RUNNERS["python"], "print(1)\n")
+    B.DockerBackend(SandboxConfig()).run(RUNNERS["python"], {"main.py": "print(1)\n"})
     assert seen == {"dir": "0o755", "file": "0o644"}
 
 
@@ -220,17 +220,17 @@ def _fake_docker(monkeypatch, code, stderr, daemon_problem=None):
 def test_daemon_lost_mid_run_is_error(monkeypatch):
     # daemon হারালে docker run exit 1 দেয় (125 নয়); এটা মডেলের ভুল নয়
     _fake_docker(monkeypatch, 1, "failed to connect to the docker API at unix:///x.sock", "daemon down")
-    assert B.DockerBackend(SandboxConfig()).run(RUNNERS["python"], "x").status == "error"
+    assert B.DockerBackend(SandboxConfig()).run(RUNNERS["python"], {"main.py": "x"}).status == "error"
 
 
 def test_daemon_down_rechecked_on_failure(monkeypatch):
     _fake_docker(monkeypatch, 137, "", "Cannot connect to the Docker daemon")
-    assert B.DockerBackend(SandboxConfig()).run(RUNNERS["python"], "x").status == "error"
+    assert B.DockerBackend(SandboxConfig()).run(RUNNERS["python"], {"main.py": "x"}).status == "error"
 
 
 def test_ordinary_failure_still_fail(monkeypatch):
     _fake_docker(monkeypatch, 1, "AssertionError", None)
-    assert B.DockerBackend(SandboxConfig()).run(RUNNERS["python"], "x").status == "fail"
+    assert B.DockerBackend(SandboxConfig()).run(RUNNERS["python"], {"main.py": "x"}).status == "fail"
 
 
 def test_never_pulls_inside_timeout(tmp_path):
@@ -252,7 +252,7 @@ def test_endless_output_does_not_fill_memory(local):
     import resource
     before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     cfg = SandboxConfig(backend="local", timeout_s=2, output_chars=100)
-    r = B.LocalBackend(cfg).run(RUNNERS["python"], "import sys\nwhile True:\n    sys.stdout.write('x' * 65536)\n")
+    r = B.LocalBackend(cfg).run(RUNNERS["python"], {"main.py": "import sys\nwhile True:\n    sys.stdout.write('x' * 65536)\n"})
     grown_mb = (resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before) / 1024
     assert r.status == "timeout"
     assert r.stdout.startswith("…[truncated]\n") and len(r.stdout) <= 100 + len("…[truncated]\n")
@@ -263,5 +263,5 @@ def test_local_typescript_enum(local):
     _need_tool("typescript")
     prog = "enum Color { Red, Green }\nclass P { constructor(private x: number) {} get(): number { return this.x; } }\n" \
            "if (Color.Green !== 1 || new P(3).get() !== 3) { throw new Error('wrong'); }\n"
-    r = local.run(RUNNERS["typescript"], prog)
+    r = local.run(RUNNERS["typescript"], {"main.ts": prog})
     assert r.status == "pass", r.stderr

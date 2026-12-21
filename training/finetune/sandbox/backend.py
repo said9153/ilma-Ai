@@ -102,7 +102,7 @@ def _text(data: str | bytes | None) -> str:
 
 
 class Backend(Protocol):
-    def run(self, runner: Runner, program: str) -> RunResult: ...
+    def run(self, runner: Runner, files: dict[str, str]) -> RunResult: ...
 
 
 def docker_command(runner: Runner, src_dir: Path, name: str, cfg: SandboxConfig) -> list[str]:
@@ -130,12 +130,18 @@ def docker_command(runner: Runner, src_dir: Path, name: str, cfg: SandboxConfig)
     return argv + [image_ref(runner, cfg.registry), "sh", "-c", script]
 
 
-def _write_program(directory: Path, runner: Runner, program: str) -> None:
-    path = directory / runner.filename
-    path.write_text(program, encoding="utf-8")
-    # container-এর ভেতরে nobody (65534) যেন পড়তে পারে
+def _check_names(files: dict[str, str]) -> None:
+    for name in files:
+        if not name or "/" in name or "\\" in name or name in (".", ".."):
+            raise ValueError(f"bad file name for the sandbox: {name!r}")
+
+
+def _write_files(directory: Path, files: dict[str, str]) -> None:
+    for name, text in files.items():
+        path = directory / name
+        path.write_text(text, encoding="utf-8")
+        path.chmod(0o644)  # container-এর ভেতরে nobody (65534) যেন পড়তে পারে
     directory.chmod(0o755)
-    path.chmod(0o644)
 
 
 DAEMON_LOST = ("Cannot connect to the Docker daemon", "failed to connect to the docker API",
@@ -146,13 +152,14 @@ class DockerBackend:
     def __init__(self, cfg: SandboxConfig):
         self.cfg = cfg
 
-    def run(self, runner: Runner, program: str) -> RunResult:
+    def run(self, runner: Runner, files: dict[str, str]) -> RunResult:
+        _check_names(files)
         cfg = self.cfg
         name = f"ilma-sbx-{uuid.uuid4().hex[:12]}"
         start = time.monotonic()
         with tempfile.TemporaryDirectory(prefix="ilma-sbx-") as tmp:
             src = Path(tmp)
-            _write_program(src, runner, program)
+            _write_files(src, files)
             argv = docker_command(runner, src, name, cfg)
             try:
                 code, out, err, out_cut, err_cut = _bounded_run(
@@ -231,12 +238,13 @@ class LocalBackend:
         if not self.unshare:
             log.warning("unshare -rn is not available: local sandbox runs WITH network access")
 
-    def run(self, runner: Runner, program: str) -> RunResult:
+    def run(self, runner: Runner, files: dict[str, str]) -> RunResult:
+        _check_names(files)
         cfg = self.cfg
         seconds_allowed = cfg.timeout_s + runner.extra_s
         start = time.monotonic()
         with tempfile.TemporaryDirectory(prefix="ilma-local-") as tmp:
-            _write_program(Path(tmp), runner, program)
+            _write_files(Path(tmp), files)
             env = dict(os.environ)
             env.update({k: v.replace(WORK, tmp) for k, v in runner.env.items()})
             argv = ["timeout", "-s", "KILL", str(seconds_allowed), "bash", "-c", runner.command]

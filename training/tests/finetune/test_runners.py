@@ -26,9 +26,11 @@ def test_image_ref():
     assert image_ref(RUNNERS["go"], "docker.io/library/") == "docker.io/library/golang:1.23"
 
 
-def test_every_runner_writes_to_its_file():
+def test_every_runner_runs_its_harness_files():
+    from finetune.sandbox.harness import assemble
     for r in RUNNERS.values():
-        assert r.filename in r.command, r.language
+        files = assemble(r.language, "x", "y")
+        assert any(name in r.command for name in files) or "*." in r.command or "go test" in r.command, r.language
 
 
 def test_home_is_writable_tmp():

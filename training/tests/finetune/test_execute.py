@@ -8,7 +8,7 @@ from finetune.config import load_config
 from finetune.data.pipeline import EmptyStageError
 from finetune.execute import stage
 from finetune.sandbox.backend import RunResult
-from finetune.sandbox.program import build_program
+from finetune.sandbox.harness import assemble
 
 
 def sample(i, language="python", response="```python\nx = 1\n```", tests="assert x == 1"):
@@ -23,8 +23,9 @@ class FakeBackend:
         self.programs = []
         self.raise_on = raise_on
 
-    def run(self, runner, program):
-        self.programs.append(program)
+    def run(self, runner, files):
+        self.programs.append(files)
+        program = "\n".join(files.values())
         if self.raise_on and len(self.programs) == self.raise_on:
             raise RuntimeError("boom")
         status = "fail" if "FAIL" in program else "error" if "ERROR" in program else "pass"
@@ -66,7 +67,7 @@ def test_statuses_recorded(cfg):
 def test_program_is_code_plus_tests(cfg):
     fake = FakeBackend()
     stage.run_execute(cfg([sample(1)]), fake)
-    assert fake.programs == [build_program("x = 1", "assert x == 1")]
+    assert fake.programs == [assemble("python", "x = 1", "assert x == 1")]
 
 
 def test_error_is_not_fail(cfg):

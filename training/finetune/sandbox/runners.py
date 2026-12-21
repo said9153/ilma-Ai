@@ -18,37 +18,37 @@ WORK = "/tmp/work"
 class Runner:
     language: str
     image: str
-    filename: str
-    command: str
+    command: str  # harness.py যে ফাইলগুলো বানায়, সেগুলো চালায়
     extra_s: int = 0  # compile বা চালু হতে বেশি সময় লাগলে timeout-এর সাথে যোগ হয়
     env: dict[str, str] = field(default_factory=dict)
 
 
-def _r(language: str, image: str, filename: str, command: str, extra_s: int = 0, **env: str) -> Runner:
-    return Runner(language, image, filename, command, extra_s, {"HOME": WORK, **env})
+def _r(language: str, image: str, command: str, extra_s: int = 0, **env: str) -> Runner:
+    return Runner(language, image, command, extra_s, {"HOME": WORK, **env})
 
 
 RUNNERS: dict[str, Runner] = {r.language: r for r in (
-    _r("python", "python:3.12-slim", "main.py", "python3 main.py"),
-    _r("javascript", "node:22-slim", "main.js", "node main.js"),
-    _r("typescript", "node:22-slim", "main.ts", "node --experimental-transform-types --no-warnings main.ts", 2),
-    _r("java", "eclipse-temurin:21-jdk", "Main.java", "java Main.java", 15),
-    _r("c", "gcc:14", "main.c", "gcc -O2 -o main main.c -lm && ./main", 10),
-    _r("c++", "gcc:14", "main.cpp", "g++ -O2 -std=c++17 -o main main.cpp && ./main", 10),
-    _r("c#", "mcr.microsoft.com/dotnet/sdk:8.0", "Program.cs",
-       "dotnet new console -o p --force >/dev/null && cp Program.cs p/ && dotnet run --project p", 45,
+    _r("python", "python:3.12-slim", "python3 main.py"),
+    _r("javascript", "node:22-slim", "node main.js"),
+    _r("typescript", "node:22-slim", "node --experimental-transform-types --no-warnings main.ts", 2),
+    _r("java", "eclipse-temurin:21-jdk", "javac -d out *.java && java -cp out Main", 15),
+    _r("c", "gcc:14", "gcc -O2 -o main main.c -lm && ./main", 10),
+    _r("c++", "gcc:14", "g++ -O2 -std=c++17 -o main main.cpp && ./main", 10),
+    _r("c#", "mcr.microsoft.com/dotnet/sdk:8.0",
+       "dotnet new console -o p --force >/dev/null && rm -f p/Program.cs && cp *.cs p/"
+       " && dotnet run --project p -p:StartupObject=IlmaTests", 45,
        DOTNET_CLI_TELEMETRY_OPTOUT="1", DOTNET_NOLOGO="1", DOTNET_SKIP_FIRST_TIME_EXPERIENCE="1"),
-    _r("go", "golang:1.23", "main.go", "go run main.go", 15,
+    _r("go", "golang:1.23", "go mod init ilma >/dev/null 2>&1; go test -vet=off .", 15,
        GOCACHE=f"{WORK}/.gocache", GOPATH=f"{WORK}/go", GOFLAGS="-mod=mod"),
-    _r("rust", "rust:1.83-slim", "main.rs", "rustc -O -o main main.rs && ./main", 20),
-    _r("php", "php:8.3-cli", "main.php", "php main.php"),
-    _r("ruby", "ruby:3.3-slim", "main.rb", "ruby main.rb"),
-    _r("shell", "bash:5.2", "main.sh", "bash main.sh"),
-    _r("perl", "perl:5.40-slim", "main.pl", "perl main.pl"),
-    _r("r", "r-base:4.4.2", "main.r", "Rscript main.r", 5),
-    _r("julia", "julia:1.11", "main.jl", "julia main.jl", 20, JULIA_DEPOT_PATH=f"{WORK}/.julia:"),  # শেষের ":" = Julia-র নিজের depot-ও থাকে
-    _r("swift", "swift:6.0", "main.swift", "swiftc -O -o main main.swift && ./main", 30),
-    _r("dart", "dart:3.5", "main.dart", "dart run main.dart", 10),
+    _r("rust", "rust:1.83-slim", "rustc --edition 2021 --test -O -o t main.rs && ./t", 20),
+    _r("php", "php:8.3-cli", "php main.php"),
+    _r("ruby", "ruby:3.3-slim", "ruby main.rb"),
+    _r("shell", "bash:5.2", "bash main.sh"),
+    _r("perl", "perl:5.40-slim", "perl main.pl"),
+    _r("r", "r-base:4.4.2", "Rscript main.r", 5),
+    _r("julia", "julia:1.11", "julia main.jl", 20, JULIA_DEPOT_PATH=f"{WORK}/.julia:"),  # শেষের ":" = Julia-র নিজের depot-ও থাকে
+    _r("swift", "swift:6.0", "swiftc -O -o main main.swift && ./main", 30),
+    _r("dart", "dart:3.5", "dart run main.dart", 10),
 )}
 
 

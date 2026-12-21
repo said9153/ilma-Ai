@@ -1,4 +1,4 @@
-from finetune.sandbox.program import build_program, extract_code
+from finetune.sandbox.program import extract_code
 
 
 def test_picks_matching_block():
@@ -27,7 +27,3 @@ def test_matching_tag_wins_over_earlier_untagged():
 def test_no_code_returns_none():
     assert extract_code("Just add the numbers.", "python") is None
     assert extract_code("```javascript\nconsole.log(1)\n```", "python") is None
-
-
-def test_build_program_joins_with_blank_line():
-    assert build_program("def f():\n  return 1\n\n", "\nassert f() == 1\n") == "def f():\n  return 1\n\nassert f() == 1\n"

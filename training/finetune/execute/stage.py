@@ -21,7 +21,8 @@ from finetune.config import Config
 from finetune.data.pipeline import EmptyStageError
 from finetune.data.schema import read_jsonl
 from finetune.sandbox.backend import Backend, DockerBackend, LocalBackend
-from finetune.sandbox.program import build_program, extract_code
+from finetune.sandbox.harness import assemble
+from finetune.sandbox.program import extract_code
 from finetune.sandbox.runners import image_ref, runner_for
 
 log = logging.getLogger(__name__)
@@ -68,7 +69,7 @@ def _run_one(sample: dict, backend: Backend) -> dict:
     code = extract_code(sample["response"], runner.language)
     if code is None:
         return _result_row(sample, "no_code")
-    r = backend.run(runner, build_program(code, sample["tests"]))
+    r = backend.run(runner, assemble(runner.language, code, sample["tests"]))
     return _result_row(sample, r.status, r.exit_code, r.seconds, r.stdout, r.stderr)
 
 
