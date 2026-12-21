@@ -8,7 +8,7 @@ from typing import Any, Literal
 
 import yaml
 
-FORMATS = ("messages", "instruction", "commit", "text")  # text: শুধু প্রশ্ন, eval set-এর জন্য
+FORMATS = ("messages", "instruction", "commit", "text", "problem")  # text: শুধু প্রশ্ন, eval set-এর জন্য; problem: test-সহ সমস্যা
 
 
 class ConfigError(ValueError):
@@ -101,6 +101,27 @@ class SandboxConfig:
     output_chars: int = 2000
 
 
+def _runner_languages() -> list[str]:
+    from finetune.sandbox.runners import RUNNERS
+    return [lang for lang in RUNNERS if lang != "python"]
+
+
+@dataclass(frozen=True)
+class ProblemsConfig:
+    """test-সহ Python সমস্যা, আর বড় মডেল দিয়ে সেগুলো অন্য ভাষায় অনুবাদ (চালিয়ে যাচাই করে)।"""
+    sets: list[DatasetSpec] = field(default_factory=list)
+    languages: list[str] = field(default_factory=_runner_languages)
+    per_language: int = 2000
+    model: str = "Qwen/Qwen2.5-Coder-32B-Instruct"
+    engine: Literal["vllm", "hf"] = "vllm"
+    max_tokens: int = 2048
+    tensor_parallel_size: int = 1
+    max_model_len: int = 8192
+    gpu_memory_utilization: float = 0.9
+    chunk_size: int = 500
+    seed: int = 1234
+
+
 @dataclass(frozen=True)
 class Config:
     name: str
@@ -114,6 +135,7 @@ class Config:
     sft: TrainConfig = field(default_factory=TrainConfig)
     bangla: BanglaConfig = field(default_factory=BanglaConfig)
     sandbox: SandboxConfig = field(default_factory=SandboxConfig)
+    problems: ProblemsConfig = field(default_factory=ProblemsConfig)
 
 
 def _require(d: dict, key: str, where: str) -> Any:
@@ -150,6 +172,39 @@ def _dataset(raw: Any, where: str) -> DatasetSpec:
     if raw.get("max_rows") is not None and not isinstance(raw["max_rows"], int):
         raise ConfigError(f"{where}: max_rows must be an integer")
     return _sub(DatasetSpec, raw, where)
+
+
+def _problems(raw: Any) -> ProblemsConfig:
+    from finetune.data.languages import canonical
+    from finetune.sandbox.runners import RUNNERS
+
+    raw = dict(raw or {}) if isinstance(raw, dict) or raw is None else raw
+    if not isinstance(raw, dict):
+        raise ConfigError("problems must be a mapping")
+    sets = []
+    for i, d in enumerate(raw.pop("sets", None) or []):
+        spec = _dataset(d, f"problems.sets[{i}]")
+        if spec.format != "problem":
+            raise ConfigError(f"problems.sets[{i}]: problem sets need format: problem, got '{spec.format}'")
+        sets.append(spec)
+    if "languages" in raw:
+        langs = []
+        for name in raw["languages"] or []:
+            lang = canonical(str(name))
+            if lang not in RUNNERS:
+                raise ConfigError(f"problems.languages: no sandbox runner for '{name}'")
+            if lang not in langs:
+                langs.append(lang)
+        raw["languages"] = langs
+    cfg = _sub(ProblemsConfig, {**raw, "sets": sets}, "problems")
+    if cfg.engine not in ("vllm", "hf"):
+        raise ConfigError(f"problems.engine must be 'vllm' or 'hf', got '{cfg.engine}'")
+    for key in ("per_language", "chunk_size", "max_tokens", "tensor_parallel_size"):
+        if getattr(cfg, key) < 1:
+            raise ConfigError(f"problems.{key} must be >= 1, got {getattr(cfg, key)}")
+    if cfg.max_model_len < 256 or not 0 < cfg.gpu_memory_utilization <= 1:
+        raise ConfigError("problems.max_model_len must be >= 256 and problems.gpu_memory_utilization in (0, 1]")
+    return cfg
 
 
 def load_config(path: str | Path) -> Config:
@@ -213,6 +268,8 @@ def load_config(path: str | Path) -> Config:
     if sandbox.cpus <= 0:
         raise ConfigError(f"sandbox.cpus must be > 0, got {sandbox.cpus}")
 
+    problems = _problems(raw.get("problems"))
+
     work_dir = Path(raw["work_dir"])
     if not work_dir.is_absolute():
         work_dir = (path.parent / work_dir).resolve()
@@ -229,4 +286,5 @@ def load_config(path: str | Path) -> Config:
         sft=sft,
         bangla=bangla,
         sandbox=sandbox,
+        problems=problems,
     )

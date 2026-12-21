@@ -115,3 +115,35 @@ def test_sandbox_defaults(tmp_path):
 def test_sandbox_rejects_bad_values(tmp_path, key, value):
     with pytest.raises(ConfigError, match=f"sandbox.{key}"):
         load_config(write(tmp_path, extra=f"sandbox: {{{key}: {value}}}"))
+
+
+def test_config_problems_defaults(tmp_path):
+    cfg = load_config(write(tmp_path))
+    p = cfg.problems
+    assert p.sets == [] and p.engine == "vllm" and p.per_language == 2000
+    assert len(p.languages) == 16 and "python" not in p.languages
+    assert "c++" in p.languages and "c#" in p.languages
+
+
+def test_config_problems_languages_canonical(tmp_path):
+    cfg = load_config(write(tmp_path, extra="problems: {languages: [cpp, csharp, bash, golang]}"))
+    assert cfg.problems.languages == ["c++", "c#", "shell", "go"]
+
+
+def test_config_rejects_unknown_language(tmp_path):
+    with pytest.raises(ConfigError, match="problems.languages"):
+        load_config(write(tmp_path, extra="problems: {languages: [kotlin]}"))
+
+
+def test_problem_set_must_be_problem_format(tmp_path):
+    bad = "problems: {sets: [{name: p, hf_id: o/p, split: train, license: mit, format: instruction}]}"
+    with pytest.raises(ConfigError, match="format: problem"):
+        load_config(write(tmp_path, extra=bad))
+    good = "problems: {sets: [{name: p, hf_id: o/p, split: train, license: mit, format: problem}]}"
+    assert load_config(write(tmp_path, extra=good)).problems.sets[0].format == "problem"
+
+
+@pytest.mark.parametrize("key,value", [("engine", "tgi"), ("per_language", 0), ("chunk_size", 0), ("max_tokens", 0)])
+def test_problems_rejects_bad_values(tmp_path, key, value):
+    with pytest.raises(ConfigError, match=f"problems.{key}"):
+        load_config(write(tmp_path, extra=f"problems: {{{key}: {value}}}"))

@@ -68,8 +68,8 @@ def row_to_example(spec: DatasetSpec, row: dict, index: int) -> Example | None:
     return Example(id=f"{spec.name}:{index}", source=spec.name, messages=messages, language=language)
 
 
-def iter_examples(spec: DatasetSpec, loader: Loader) -> Iterator[Example | None]:
-    """সব subset আর split পড়া; max_rows মোট সারির সীমা।"""
+def iter_rows(spec: DatasetSpec, loader: Loader) -> Iterator[tuple[str, dict]]:
+    """সব subset আর split-এর কাঁচা সারি, প্রতিটার id-সহ; max_rows মোট সারির সীমা।"""
     splits = spec.splits()
     read = 0
     for subset in spec.subsets or [None]:
@@ -80,10 +80,16 @@ def iter_examples(spec: DatasetSpec, loader: Loader) -> Iterator[Example | None]
                 if spec.max_rows is not None and read >= spec.max_rows:
                     return
                 read += 1
-                ex = row_to_example(spec, row, i)
-                if ex is not None:
-                    ex.id = f"{prefix}:{i}"
-                yield ex
+                yield f"{prefix}:{i}", row
+
+
+def iter_examples(spec: DatasetSpec, loader: Loader) -> Iterator[Example | None]:
+    """সব subset আর split পড়া; max_rows মোট সারির সীমা।"""
+    for row_id, row in iter_rows(spec, loader):
+        ex = row_to_example(spec, row, int(row_id.rsplit(":", 1)[1]))
+        if ex is not None:
+            ex.id = row_id
+        yield ex
 
 
 def hf_loader(spec: DatasetSpec, subset: str | None, split: str) -> Iterable[dict]:
