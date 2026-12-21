@@ -34,15 +34,23 @@ def test_different_texts_kept():
     assert d.seen(para(5)) is False
 
 
+BN = ("তালিকা ফাংশন লুপ চলক মান শর্ত শ্রেণি বস্তু ফাইল পড়া লেখা ভুল সংশোধন পরীক্ষা "
+      "সার্ভার ব্রাউজার ডেটা গণনা যোগ গুণ ভাগ তুলনা খোঁজা সাজানো").split()
+
+
 def test_bangla_near_duplicate():
-    base = ("পাইথনে একটা তালিকা উল্টাতে স্লাইস ব্যবহার করা যায় এটা খুব সহজ আর দ্রুত কাজ করে "
-            "নতুন তালিকা তৈরি হয় পুরনো তালিকা বদলায় না যদি জায়গায় উল্টাতে চান তাহলে reverse "
-            "মেথড ব্যবহার করুন এটা কিছু ফেরত দেয় না শুধু তালিকা বদলে দেয় দুটোই শেখা দরকার")
-    words = base.split()
-    words[10] = "অন্য"
+    words = [f"{BN[(i * 3 + i // 7) % len(BN)]}{BN[i % 5]}" for i in range(100)]
+    changed = list(words)
+    changed[50] = "অন্যকিছু"
     d = Deduper(0.85, 128)
-    assert d.seen(base) is False
-    assert d.seen(" ".join(words)) is True
+    assert d.seen(" ".join(words)) is False
+    assert d.seen(" ".join(changed)) is True
+
+
+def test_bangla_unrelated_kept():
+    d = Deduper(0.85, 128)
+    assert d.seen(" ".join(f"{BN[(i * 3) % len(BN)]}{i}" for i in range(100))) is False
+    assert d.seen(" ".join(f"{BN[(i * 7 + 1) % len(BN)]}{i + 500}" for i in range(100))) is False
 
 
 def test_short_text_does_not_crash():

@@ -27,8 +27,10 @@ class Deduper:
     def __init__(self, threshold: float, num_perm: int):
         self._num_perm = num_perm
         self._exact: set[str] = set()
-        self._lsh = MinHashLSH(threshold=threshold, num_perm=num_perm)
-        self._count = 0
+        self._threshold = threshold
+        # duplicate মিস না করাকে বেশি গুরুত্ব; ভুল candidate নিচে আসল মিল মেপে বাদ পড়ে
+        self._lsh = MinHashLSH(threshold=threshold, num_perm=num_perm, weights=(0.1, 0.9))
+        self._hashes: list[MinHash] = []
 
     def _minhash(self, text: str) -> MinHash:
         toks = tokens(text)
@@ -44,9 +46,10 @@ class Deduper:
         if key in self._exact:
             return True
         mh = self._minhash(text)
-        if self._lsh.query(mh):
-            return True
+        for cand in self._lsh.query(mh):
+            if mh.jaccard(self._hashes[int(cand)]) >= self._threshold:
+                return True
         self._exact.add(key)
-        self._lsh.insert(str(self._count), mh)
-        self._count += 1
+        self._lsh.insert(str(len(self._hashes)), mh)
+        self._hashes.append(mh)
         return False
