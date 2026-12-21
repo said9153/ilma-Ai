@@ -79,6 +79,10 @@ class BanglaConfig:
     min_bangla_ratio: float = 0.5
     max_tokens: int = 2048
     review_samples: int = 30
+    chunk_size: int = 2000  # এতগুলো উদাহরণ শেষ হলেই ফাইলে লেখা হয়, crash হলেও হারায় না
+    tensor_parallel_size: int = 1  # 32B মডেল কয়টা GPU-তে ভাগ করে চলবে
+    max_model_len: int = 8192
+    gpu_memory_utilization: float = 0.9
     seed: int = 1234
 
 
@@ -176,6 +180,10 @@ def load_config(path: str | Path) -> Config:
         raise ConfigError(f"bangla.min_bangla_ratio must be in [0, 1], got {bangla.min_bangla_ratio}")
     if bangla.max_tokens < 1 or bangla.review_samples < 0:
         raise ConfigError("bangla.max_tokens must be >= 1 and bangla.review_samples >= 0")
+    if bangla.chunk_size < 1 or bangla.tensor_parallel_size < 1 or bangla.max_model_len < 256:
+        raise ConfigError("bangla.chunk_size and tensor_parallel_size must be >= 1, max_model_len >= 256")
+    if not 0 < bangla.gpu_memory_utilization <= 1:
+        raise ConfigError("bangla.gpu_memory_utilization must be in (0, 1]")
 
     work_dir = Path(raw["work_dir"])
     if not work_dir.is_absolute():
