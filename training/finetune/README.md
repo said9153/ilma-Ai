@@ -144,7 +144,7 @@ python, javascript, typescript, java, c, c++, c#, go, rust, php, ruby, shell, pe
 
 ### আগে image নামিয়ে রাখা
 
-প্রথমবার চালানোর আগে সব image নামিয়ে রাখুন। না হলে প্রথম কয়েকটা উত্তর `timeout` বা `error` হতে পারে।
+প্রথমবার চালানোর আগে সব image নামিয়ে রাখুন। `samples.jsonl`-এর কোনো ভাষার image না থাকলে `execute` কিছু না চালিয়েই বন্ধ হয়, আর কোন image নামাতে হবে তা বলে দেয়। চলার সময় image নিজে নামানো হয় না, যাতে বড় image নামাতে গিয়ে উত্তর ভুল করে `timeout` না হয়।
 
 ```bash
 python -c "from finetune.sandbox.runners import RUNNERS, image_ref; print('\n'.join(sorted({image_ref(r, 'docker.io/library') for r in RUNNERS.values()})))" | xargs -n1 docker pull
@@ -152,7 +152,7 @@ python -c "from finetune.sandbox.runners import RUNNERS, image_ref; print('\n'.j
 
 Docker Hub limit দিলে নিজের mirror ব্যবহার করুন। সেজন্য config-এ `sandbox.registry` বদলান (যেমন `mirror.gcr.io/library`)।
 
-`docker version` কাজ না করলে `execute` কিছু না চালিয়েই বন্ধ হয় (exit 1)।
+`docker version` কাজ না করলে `execute` কিছু না চালিয়েই বন্ধ হয় (exit 1)। চলার মাঝে Docker বন্ধ হয়ে গেলে বাকি উত্তরগুলো `error` হয়, `fail` নয়। প্রোগ্রাম অনবরত print করলেও শুধু শেষের অংশ রাখা হয়, তাই মেশিনের memory ভরে না।
 
 ### Local backend শুধু test-এর জন্য
 

@@ -34,3 +34,8 @@ def test_every_runner_writes_to_its_file():
 def test_home_is_writable_tmp():
     for r in RUNNERS.values():
         assert r.env["HOME"] == "/tmp/work", r.language
+
+
+def test_julia_keeps_bundled_depots():
+    # শেষের ':' মানে Julia-র নিজের depot (আগে থেকে compile করা stdlib) বাদ যায় না
+    assert RUNNERS["julia"].env["JULIA_DEPOT_PATH"] == "/tmp/work/.julia:"

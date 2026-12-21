@@ -87,3 +87,15 @@ def test_execute_local_without_env_exits_1(make_config, write_rows, monkeypatch,
                                          "prompt": "", "response": "", "tests": ""}])
     assert main(["execute", "--config", str(make_config("sandbox: {backend: local}"))]) == 1
     assert "tests only" in capsys.readouterr().err
+
+
+def test_execute_missing_image_exits_1(make_config, write_rows, monkeypatch, capsys):
+    # image আগে থেকে না থাকলে কিছু না চালিয়েই থামে (না হলে প্রতিটা sample timeout/error হতো)
+    from finetune.sandbox import backend
+    monkeypatch.setattr(backend, "docker_available", lambda: None)
+    monkeypatch.setattr(backend, "missing_images", lambda refs: [r for r in refs if "swift" in r])
+    write_rows("sample/samples.jsonl", [{"id": "a", "problem_id": "p", "language": "swift",
+                                         "prompt": "", "response": "", "tests": ""}])
+    assert main(["execute", "--config", str(make_config("sandbox: {backend: docker}"))]) == 1
+    err = capsys.readouterr().err
+    assert "docker.io/library/swift:6.0" in err and "docker pull" in err

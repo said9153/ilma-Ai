@@ -119,6 +119,11 @@ def _execute(config: str) -> int:
             if problem:
                 print(f"error: docker is not available: {problem}", file=sys.stderr)
                 return 1
+            missing = backend.missing_images(stage.images_needed(cfg))
+            if missing:
+                print("error: these Docker images are not pulled yet: " + ", ".join(missing), file=sys.stderr)
+                print("pull them first, e.g.: " + " && ".join(f"docker pull {m}" for m in missing), file=sys.stderr)
+                return 1
         report = stage.run_execute(cfg, stage.make_backend(cfg))
     except (ConfigError, EmptyStageError, RuntimeError) as e:
         print(f"error: {e}", file=sys.stderr)

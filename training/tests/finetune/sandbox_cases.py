@@ -22,7 +22,7 @@ _PASSING: dict[str, tuple[str, str]] = {
     "shell": ("add() { echo $(( $1 + $2 )); }", '[ "$(add 1 2)" = "3" ] || exit 1'),
     "perl": ("sub add { my ($x, $y) = @_; return $x + $y; }", "exit 1 unless add(1, 2) == 3;"),
     "r": ("add <- function(a, b) a + b", "if (add(1, 2) != 3) quit(status = 1)"),
-    "julia": ("add(a, b) = a + b", "add(1, 2) == 3 || exit(1)"),
+    "julia": ("add(a, b) = a + b", "using Test\n@test add(1, 2) == 3"),
     "swift": ("func add(_ a: Int, _ b: Int) -> Int { return a + b }", "precondition(add(1, 2) == 3)"),
     "dart": ("int add(int a, int b) => a + b;",
              "void main() {\n  if (add(1, 2) != 3) throw Exception('wrong');\n}"),

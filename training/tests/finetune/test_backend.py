@@ -54,20 +54,18 @@ def test_docker_missing_is_error(monkeypatch):
 
 
 def test_docker_daemon_failure_is_error(monkeypatch):
-    def fake_run(argv, **kw):
-        return subprocess.CompletedProcess(argv, 125, "", "Unable to find image")
-    monkeypatch.setattr(B.subprocess, "run", fake_run)
+    monkeypatch.setattr(B, "_bounded_run", lambda argv, timeout, limit, **kw: (125, b"", b"Unable to find image", False, False))
     r = B.DockerBackend(SandboxConfig()).run(RUNNERS["python"], "print(1)\n")
     assert r.status == "error" and "Unable to find image" in r.stderr
 
 
 def test_docker_timeout_kills_container(monkeypatch):
     calls = []
+    monkeypatch.setattr(B, "_bounded_run", lambda argv, timeout, limit, **kw: (calls.append(argv), (None, b"", b"", False, False))[1])
+    monkeypatch.setattr(B, "docker_available", lambda: None)
 
     def fake_run(argv, **kw):
         calls.append(argv)
-        if argv[:2] == ["docker", "run"]:
-            raise subprocess.TimeoutExpired(argv, kw.get("timeout"))
         return subprocess.CompletedProcess(argv, 0, "", "")
     monkeypatch.setattr(B.subprocess, "run", fake_run)
     r = B.DockerBackend(SandboxConfig()).run(RUNNERS["python"], "while True: pass\n")
@@ -188,12 +186,12 @@ def test_cases_cover_every_runner():
 def test_src_dir_readable_by_nobody(monkeypatch):
     seen = {}
 
-    def fake_run(argv, **kw):
+    def fake(argv, timeout, limit, **kw):
         src = Path(argv[argv.index("-v") + 1].split(":")[0])
         seen["dir"] = oct(src.stat().st_mode & 0o777)
         seen["file"] = oct((src / "main.py").stat().st_mode & 0o777)
-        return subprocess.CompletedProcess(argv, 0, "", "")
-    monkeypatch.setattr(B.subprocess, "run", fake_run)
+        return 0, b"", b"", False, False
+    monkeypatch.setattr(B, "_bounded_run", fake)
     B.DockerBackend(SandboxConfig()).run(RUNNERS["python"], "print(1)\n")
     assert seen == {"dir": "0o755", "file": "0o644"}
 
@@ -210,3 +208,60 @@ def test_setup_failure_is_error_not_fail(monkeypatch):
     script = argv[-1]
     assert script.startswith("{ mkdir -p /tmp/work && cp -r /src/. /tmp/work/; } || exit 125;")
     assert 125 in B.DOCKER_OWN_FAILURES
+
+
+# --- final review fixes ---
+
+def _fake_docker(monkeypatch, code, stderr, daemon_problem=None):
+    monkeypatch.setattr(B, "_bounded_run", lambda argv, timeout, limit, **kw: (code, b"", stderr.encode(), False, False))
+    monkeypatch.setattr(B, "docker_available", lambda: daemon_problem)
+
+
+def test_daemon_lost_mid_run_is_error(monkeypatch):
+    # daemon হারালে docker run exit 1 দেয় (125 নয়); এটা মডেলের ভুল নয়
+    _fake_docker(monkeypatch, 1, "failed to connect to the docker API at unix:///x.sock", "daemon down")
+    assert B.DockerBackend(SandboxConfig()).run(RUNNERS["python"], "x").status == "error"
+
+
+def test_daemon_down_rechecked_on_failure(monkeypatch):
+    _fake_docker(monkeypatch, 137, "", "Cannot connect to the Docker daemon")
+    assert B.DockerBackend(SandboxConfig()).run(RUNNERS["python"], "x").status == "error"
+
+
+def test_ordinary_failure_still_fail(monkeypatch):
+    _fake_docker(monkeypatch, 1, "AssertionError", None)
+    assert B.DockerBackend(SandboxConfig()).run(RUNNERS["python"], "x").status == "fail"
+
+
+def test_never_pulls_inside_timeout(tmp_path):
+    argv = B.docker_command(RUNNERS["python"], tmp_path, "n", SandboxConfig())
+    assert argv[argv.index("--pull") + 1] == "never"
+    assert argv[argv.index("--log-driver") + 1] == "none"
+
+
+def test_missing_images(monkeypatch):
+    def fake_run(argv, **kw):
+        return subprocess.CompletedProcess(argv, 0 if "python" in argv[-1] else 1, b"", b"")
+    monkeypatch.setattr(B.subprocess, "run", fake_run)
+    assert B.missing_images(["docker.io/library/python:3.12-slim", "docker.io/library/swift:6.0"]) == \
+        ["docker.io/library/swift:6.0"]
+
+
+def test_endless_output_does_not_fill_memory(local):
+    # ভুল কোড অনবরত print করলে host-এর memory যেন না ভরে
+    import resource
+    before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    cfg = SandboxConfig(backend="local", timeout_s=2, output_chars=100)
+    r = B.LocalBackend(cfg).run(RUNNERS["python"], "import sys\nwhile True:\n    sys.stdout.write('x' * 65536)\n")
+    grown_mb = (resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before) / 1024
+    assert r.status == "timeout"
+    assert r.stdout.startswith("…[truncated]\n") and len(r.stdout) <= 100 + len("…[truncated]\n")
+    assert grown_mb < 100, grown_mb
+
+
+def test_local_typescript_enum(local):
+    _need_tool("typescript")
+    prog = "enum Color { Red, Green }\nclass P { constructor(private x: number) {} get(): number { return this.x; } }\n" \
+           "if (Color.Green !== 1 || new P(3).get() !== 3) { throw new Error('wrong'); }\n"
+    r = local.run(RUNNERS["typescript"], prog)
+    assert r.status == "pass", r.stderr

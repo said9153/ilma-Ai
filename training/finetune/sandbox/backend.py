@@ -12,7 +12,9 @@ import logging
 import os
 import shutil
 import subprocess
+import signal
 import tempfile
+import threading
 import time
 import uuid
 from dataclasses import dataclass
@@ -38,15 +40,59 @@ class RunResult:
     seconds: float
 
 
-def _tail(text: str, limit: int) -> str:
-    if len(text) <= limit:
+def _tail(text: str, limit: int, cut: bool = False) -> str:
+    if len(text) <= limit and not cut:
         return text
-    return TRUNCATED + (text[len(text) - limit:] if limit else "")
+    return TRUNCATED + (text[max(0, len(text) - limit):] if limit else "")
 
 
 def make_result(status: Status, exit_code: int | None, stdout: str, stderr: str, seconds: float,
-                output_chars: int) -> RunResult:
-    return RunResult(status, exit_code, _tail(stdout, output_chars), _tail(stderr, output_chars), seconds)
+                output_chars: int, cut: tuple[bool, bool] = (False, False)) -> RunResult:
+    return RunResult(status, exit_code, _tail(stdout, output_chars, cut[0]), _tail(stderr, output_chars, cut[1]),
+                     seconds)
+
+
+def _byte_limit(output_chars: int) -> int:
+    return 4 * output_chars + 4  # UTF-8-এ একটা অক্ষর সর্বোচ্চ ৪ byte
+
+
+def _pump(stream, buf: bytearray, cut: list[bool], limit: int) -> None:
+    """pipe থেকে পড়ে শুধু শেষের limit byte রাখে, যাতে অনবরত print করা কোড host-এর memory না ভরায়।"""
+    fd = stream.fileno()
+    while True:
+        chunk = os.read(fd, 65536)
+        if not chunk:
+            break
+        buf += chunk
+        if len(buf) > limit:
+            del buf[:len(buf) - limit]
+            cut[0] = True
+    stream.close()
+
+
+def _bounded_run(argv: list[str], timeout: float, limit: int, **kw):
+    """(exit code বা timeout হলে None, stdout, stderr, stdout কাটা হয়েছে?, stderr কাটা হয়েছে?)"""
+    proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            start_new_session=True, **kw)
+    out, err = bytearray(), bytearray()
+    out_cut, err_cut = [False], [False]
+    readers = [threading.Thread(target=_pump, args=(proc.stdout, out, out_cut, limit), daemon=True),
+               threading.Thread(target=_pump, args=(proc.stderr, err, err_cut, limit), daemon=True)]
+    for t in readers:
+        t.start()
+    code: int | None
+    try:
+        code = proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.wait()
+        code = None
+    for t in readers:
+        t.join(timeout=10)
+    return code, bytes(out), bytes(err), out_cut[0], err_cut[0]
 
 
 def _text(data: str | bytes | None) -> str:
@@ -62,6 +108,8 @@ class Backend(Protocol):
 def docker_command(runner: Runner, src_dir: Path, name: str, cfg: SandboxConfig) -> list[str]:
     argv = [
         "docker", "run", "--rm", "--name", name,
+        "--pull", "never",  # image আগে থেকে নামানো থাকতে হবে; না থাকলে সাথে সাথে exit 125 (error), timeout-এর ভেতরে pull নয়
+        "--log-driver", "none",  # output Docker-এর log ফাইলে জমে না
         "--network", "none",
         "--user", "65534:65534",
         "--read-only",
@@ -90,6 +138,10 @@ def _write_program(directory: Path, runner: Runner, program: str) -> None:
     path.chmod(0o644)
 
 
+DAEMON_LOST = ("Cannot connect to the Docker daemon", "failed to connect to the docker API",
+               "Error response from daemon")
+
+
 class DockerBackend:
     def __init__(self, cfg: SandboxConfig):
         self.cfg = cfg
@@ -103,22 +155,28 @@ class DockerBackend:
             _write_program(src, runner, program)
             argv = docker_command(runner, src, name, cfg)
             try:
-                proc = subprocess.run(argv, capture_output=True, timeout=cfg.timeout_s + runner.extra_s)
+                code, out, err, out_cut, err_cut = _bounded_run(
+                    argv, cfg.timeout_s + runner.extra_s, _byte_limit(cfg.output_chars))
             except FileNotFoundError as exc:
                 return make_result("error", None, "", f"docker not found: {exc}", 0.0, cfg.output_chars)
-            except subprocess.TimeoutExpired as exc:
-                self._remove(name)
-                return make_result("timeout", None, _text(exc.stdout), _text(exc.stderr),
-                                   time.monotonic() - start, cfg.output_chars)
         seconds = time.monotonic() - start
-        code = proc.returncode
-        if code == 0:
-            status: Status = "pass"
-        elif code in DOCKER_OWN_FAILURES:
+        stdout, stderr = _text(out), _text(err)
+        if code is None:
+            self._remove(name)
+            # daemon আটকে গেলে সেটা পরিকাঠামোর সমস্যা, মডেলের timeout নয়
+            problem = docker_available()
+            status: Status = "error" if problem else "timeout"
+            stderr = stderr + (f"\ndocker: {problem}" if problem else "")
+        elif code == 0:
+            status = "pass"
+        elif code in DOCKER_OWN_FAILURES or any(m in stderr for m in DAEMON_LOST):
             status = "error"
         else:
-            status = "fail"
-        return make_result(status, code, _text(proc.stdout), _text(proc.stderr), seconds, cfg.output_chars)
+            # daemon মাঝপথে চলে গেলে docker run অন্য code দেয় (1, 137, 255): আবার দেখে নিই
+            problem = docker_available()
+            status = "error" if problem else "fail"
+            stderr = stderr + (f"\ndocker: {problem}" if problem else "")
+        return make_result(status, code, stdout, stderr, seconds, cfg.output_chars, (out_cut, err_cut))
 
     @staticmethod
     def _remove(name: str) -> None:
@@ -127,6 +185,19 @@ class DockerBackend:
                 subprocess.run(argv, capture_output=True, timeout=30)
             except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
                 log.warning("could not run %s: %s", " ".join(argv), exc)
+
+
+def missing_images(refs: list[str]) -> list[str]:
+    """যেসব image এই মেশিনে নামানো নেই।"""
+    missing = []
+    for ref in refs:
+        try:
+            ok = subprocess.run(["docker", "image", "inspect", ref], capture_output=True, timeout=60).returncode == 0
+        except (FileNotFoundError, subprocess.TimeoutExpired):
+            ok = False
+        if not ok:
+            missing.append(ref)
+    return missing
 
 
 def docker_available() -> str | None:
@@ -172,21 +243,19 @@ class LocalBackend:
             if self.unshare:
                 argv = ["unshare", "-rn"] + argv
             try:
-                proc = subprocess.run(argv, cwd=tmp, env=env, capture_output=True,
-                                      timeout=seconds_allowed + 10)
+                code, out, err, out_cut, err_cut = _bounded_run(
+                    argv, seconds_allowed + 10, _byte_limit(cfg.output_chars), cwd=tmp, env=env)
             except FileNotFoundError as exc:
                 return make_result("error", None, "", str(exc), 0.0, cfg.output_chars)
-            except subprocess.TimeoutExpired as exc:
-                return make_result("timeout", None, _text(exc.stdout), _text(exc.stderr),
-                                   time.monotonic() - start, cfg.output_chars)
-        code = proc.returncode
-        if code == 0:
-            status: Status = "pass"
+        if code is None:
+            status: Status = "timeout"
+        elif code == 0:
+            status = "pass"
         elif code in (137, -9):  # timeout -s KILL: shell-এ 137, subprocess-এ সিগন্যাল -9
             status = "timeout"
         elif code == 127:
             status = "error"
         else:
             status = "fail"
-        return make_result(status, code, _text(proc.stdout), _text(proc.stderr),
-                           time.monotonic() - start, cfg.output_chars)
+        return make_result(status, code, _text(out), _text(err), time.monotonic() - start, cfg.output_chars,
+                           (out_cut, err_cut))

@@ -22,7 +22,7 @@ from finetune.data.pipeline import EmptyStageError
 from finetune.data.schema import read_jsonl
 from finetune.sandbox.backend import Backend, DockerBackend, LocalBackend
 from finetune.sandbox.program import build_program, extract_code
-from finetune.sandbox.runners import runner_for
+from finetune.sandbox.runners import image_ref, runner_for
 
 log = logging.getLogger(__name__)
 
@@ -42,6 +42,19 @@ def make_backend(cfg: Config) -> Backend:
     return DockerBackend(cfg.sandbox)
 
 
+def images_needed(cfg: Config) -> list[str]:
+    """samples.jsonl-এ যেসব ভাষা আছে, তাদের Docker image (ফাইল না থাকলে খালি)।"""
+    path = cfg.work_dir / "sample" / "samples.jsonl"
+    if not path.exists():
+        return []
+    images = set()
+    for row in read_jsonl(path):
+        runner = runner_for(row.get("language"))
+        if runner is not None:
+            images.add(image_ref(runner, cfg.sandbox.registry))
+    return sorted(images)
+
+
 def _result_row(sample: dict, status: str, exit_code=None, seconds=0.0, stdout="", stderr="") -> dict:
     return {"id": sample["id"], "problem_id": sample["problem_id"], "language": sample["language"],
             "status": status, "exit_code": exit_code, "seconds": round(seconds, 3),
@@ -57,6 +70,19 @@ def _run_one(sample: dict, backend: Backend) -> dict:
         return _result_row(sample, "no_code")
     r = backend.run(runner, build_program(code, sample["tests"]))
     return _result_row(sample, r.status, r.exit_code, r.seconds, r.stdout, r.stderr)
+
+
+def _repair_tail(path: Path) -> None:
+    """লেখার মাঝপথে থেমে গেলে শেষ সারি অর্ধেক থাকে: সেটা কেটে ফেলি, ওই sample আবার চলবে।"""
+    if not path.exists() or path.stat().st_size == 0:
+        return
+    data = path.read_bytes()
+    if data.endswith(b"\n"):
+        return
+    keep = data.rfind(b"\n") + 1
+    log.warning("execute: dropping a partly written last line in %s", path)
+    with path.open("r+b") as f:
+        f.truncate(keep)
 
 
 def _done_ids(path: Path) -> set[str]:
@@ -92,6 +118,7 @@ def run_execute(cfg: Config, backend: Backend) -> ExecuteReport:
     results_path = out_dir / "results.jsonl"
 
     samples = list(read_jsonl(samples_path))
+    _repair_tail(results_path)
     done = _done_ids(results_path)
     todo = [s for s in samples if s["id"] not in done]
     log.info("execute: %d samples, %d already done, %d to run", len(samples), len(samples) - len(todo), len(todo))
