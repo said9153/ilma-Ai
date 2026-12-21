@@ -112,6 +112,18 @@ docker compose logs -f server
 
 অ্যাপের ভেতরের মেনুতে **সার্ভারের ঠিকানা** অপশন আছে, সেখান থেকে পরেও ঠিকানা বদলানো যায়।
 
+### Codemagic দিয়ে বানানো (GitHub Actions বন্ধ থাকলে)
+
+repo-র `codemagic.yaml` ফাইলেই সব সেটিং দেওয়া আছে।
+
+১. [codemagic.io](https://codemagic.io)-তে GitHub দিয়ে লগইন করুন।
+
+২. **Add application** চেপে এই repo বেছে নিন। Project type: **Flutter App**, সেটিং: **codemagic.yaml**।
+
+৩. নিজের সার্ভারের ঠিকানা বসাতে `codemagic.yaml`-এ `ILMA_SERVER` বদলান।
+
+৪. **Start new build** চাপুন। শেষ হলে **Artifacts** থেকে `app-release.apk` ডাউনলোড করে ফোনে install করুন।
+
 ### নিজের PC-তে বানাতে চাইলে
 
 Flutter আর Android Studio install থাকতে হবে।

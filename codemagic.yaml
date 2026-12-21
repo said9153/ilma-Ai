@@ -1,0 +1,25 @@
+# Codemagic-এ Ilma AI-এর APK বানানো।
+# Codemagic-এ repo যোগ করে "Start new build" চাপলে চলে (নিজে নিজে চলে না, যাতে free মিনিট বাঁচে)।
+# APK পাবেন build শেষে Artifacts অংশে।
+workflows:
+  android-apk:
+    name: Ilma AI APK
+    max_build_duration: 60
+    working_directory: app
+    environment:
+      flutter: 3.50.1
+      java: 21        # webview_flutter-এর Android lint Java 17-এ crash করে
+      vars:
+        # নিজের সার্ভারের ঠিকানা এখানে বসান, যেমন https://আপনার-ডোমেইন
+        ILMA_SERVER: http://10.0.2.2:8000
+    scripts:
+      - name: Packages
+        script: flutter pub get
+      - name: Analyze
+        script: flutter analyze
+      - name: Test
+        script: flutter test
+      - name: Build APK
+        script: flutter build apk --release --dart-define=ILMA_SERVER=$ILMA_SERVER
+    artifacts:
+      - build/app/outputs/flutter-apk/app-release.apk
