@@ -1,0 +1,52 @@
+"""Duplicate বাদ: হুবহু এক (hash) আর প্রায়-একই (MinHash)। বাংলাসহ সব লিপিতে কাজ করে।"""
+
+from __future__ import annotations
+
+import hashlib
+import unicodedata
+
+from datasketch import MinHash, MinHashLSH
+
+_SHINGLE = 5
+
+
+def tokens(text: str) -> list[str]:
+    """শব্দে ভাগ করা। অক্ষর, সংখ্যা আর যুক্ত চিহ্ন (যেমন বাংলা কার: া ু ি) শব্দের অংশ।
+
+    শুধু \\w ব্যবহার করলে বাংলা কার-চিহ্নে শব্দ ভেঙে যায় ("লুপ" → "ল", "প")।
+    """
+    chars = [c if c == "_" or unicodedata.category(c)[0] in "LNM" else " " for c in text.lower()]
+    return "".join(chars).split()
+
+
+def exact_key(text: str) -> str:
+    return hashlib.sha256(" ".join(text.lower().split()).encode("utf-8")).hexdigest()
+
+
+class Deduper:
+    def __init__(self, threshold: float, num_perm: int):
+        self._num_perm = num_perm
+        self._exact: set[str] = set()
+        self._lsh = MinHashLSH(threshold=threshold, num_perm=num_perm)
+        self._count = 0
+
+    def _minhash(self, text: str) -> MinHash:
+        toks = tokens(text)
+        grams = [" ".join(toks[i:i + _SHINGLE]) for i in range(len(toks) - _SHINGLE + 1)] or toks
+        mh = MinHash(num_perm=self._num_perm)
+        for g in grams:
+            mh.update(g.encode("utf-8"))
+        return mh
+
+    def seen(self, text: str) -> bool:
+        """আগে একই বা প্রায়-একই লেখা দেখা হয়ে থাকলে True; না হলে মনে রেখে False।"""
+        key = exact_key(text)
+        if key in self._exact:
+            return True
+        mh = self._minhash(text)
+        if self._lsh.query(mh):
+            return True
+        self._exact.add(key)
+        self._lsh.insert(str(self._count), mh)
+        self._count += 1
+        return False
