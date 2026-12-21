@@ -184,3 +184,12 @@ def test_vllm_multi_uses_one_llm_and_a_lora_per_model(monkeypatch, tmp_path):
     assert loras[0] is None and loras[1].path == str(tmp_path / "a") and loras[2].path == str(tmp_path / "b")
     assert loras[1].idx != loras[2].idx
     assert calls[0][1].kw["temperature"] == 0 and calls[0][1].kw["n"] == 1
+
+
+def test_answers_redone_when_problem_changes(cfg):
+    probs = [prob(i) for i in range(2)]
+    run_pass_at_1(cfg, probs, Gen(), "sft", Backend())
+    changed = [BenchProblem(**{**p.__dict__, "tests": p.tests + "\nassert True"}) for p in probs]
+    gen = Gen()
+    run_pass_at_1(cfg, changed, gen, "sft", Backend())
+    assert sorted(gen.seen) == [0, 1]  # prompt/test বদলালে পুরনো উত্তর আর ফল চলে না

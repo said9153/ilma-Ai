@@ -32,6 +32,12 @@ class BanglaQuestion:
     tests: str | None
 
 
+def _qhash(q: BanglaQuestion) -> str:
+    """প্রশ্ন বা test বদলালে (সেট ঠিক করার পর) পুরনো উত্তর আর গোনা হয় না।"""
+    import hashlib
+    return hashlib.sha256(json.dumps([q.kind, q.language, q.question, q.tests]).encode("utf-8")).hexdigest()[:16]
+
+
 def load_bangla_set(path: Path) -> list[BanglaQuestion]:
     out, seen = [], set()
     for n, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), start=1):
@@ -64,9 +70,10 @@ def score_bangla(cfg: Config, generate: ChatGenerate, model: str, backend: Backe
             runner = runner_for(q.language)
             code = extract_code(reply, q.language) if reply else None
             status = "no_code" if code is None or runner is None else run_tests(backend, runner, code, q.tests).status
-        return {"id": q.id, "response": reply, "bangla_ok": ok_bn, "status": status}
+        return {"id": q.id, "h": _qhash(q), "response": reply, "bangla_ok": ok_bn, "status": status}
 
-    done = _read(path)
+    hashes = {q.id: _qhash(q) for q in questions}
+    done = {k: r for k, r in _read(path).items() if r.get("h") == hashes.get(k)}
     todo = [q for q in questions if q.id not in done]
     with ThreadPoolExecutor(max_workers=cfg.sandbox.workers) as pool:
         for start in range(0, len(todo), cfg.eval.chunk_size):
@@ -76,7 +83,7 @@ def score_bangla(cfg: Config, generate: ChatGenerate, model: str, backend: Backe
             rows = list(pool.map(judge, zip(chunk, [r[0] for r in replies])))
             _append(path, [r for r in rows if r["status"] != "error"])
             _sandbox_abort(sum(r["status"] == "error" for r in rows), len(rows))
-    done = _read(path)
+    done = {k: r for k, r in _read(path).items() if r.get("h") == hashes.get(k)}
     missing = [q.id for q in questions if q.id not in done]
     if missing:
         raise RuntimeError(f"bangla {model}: {len(missing)} answers hit sandbox errors and were not scored: "

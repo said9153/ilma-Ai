@@ -175,3 +175,13 @@ def test_bangla_resumes(cfg):
     gen = Gen(replies)
     score_bangla(cfg, gen, "dpo", Backend())
     assert gen.calls == 1
+
+
+def test_edited_question_is_asked_again(cfg):
+    replies = {"যোগ করুন": BN_ANSWER, "বুঝিয়ে বলুন": BN_ANSWER, "দুটো সংখ্যা যোগ করুন": BN_ANSWER}
+    score_bangla(cfg, Gen(replies), "dpo", Backend())
+    edited = [dict(SET[0], question="দুটো সংখ্যা যোগ করুন"), SET[1]]
+    cfg.eval.bangla_set.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in edited), encoding="utf-8")
+    gen = Gen(replies)
+    score_bangla(cfg, gen, "dpo", Backend())
+    assert gen.seen == ["দুটো সংখ্যা যোগ করুন"]  # বদলানো প্রশ্নটাই শুধু আবার

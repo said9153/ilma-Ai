@@ -1,6 +1,7 @@
 """pass@1: প্রতিটা মডেল প্রতিটা প্রশ্নের একটা উত্তর লেখে (greedy), উত্তর test-সহ sandbox-এ চলে।
 
-লেখে: work_dir/eval/<model>/answers.jsonl ({id, row, response}) আর results.jsonl ({id, row, status})।
+লেখে: work_dir/eval/<model>/answers.jsonl ({id, row, h, response}) আর results.jsonl ({id, row, h, status});
+h = প্রশ্নের hash, প্রশ্ন বদলালে পুরনোটা আর গোনা হয় না।
 মাঝপথে থেমে গেলে আবার চালান: যেগুলো লেখা হয়ে গেছে সেগুলো আর লেখানো বা চালানো হয় না।
 Docker-এর সমস্যা (error) কখনো লেখা হয় না: তা উত্তরের দোষ না, পরের রানে আবার চলে।
 """
@@ -35,6 +36,13 @@ class RowScore:
     @property
     def score(self) -> float:
         return 100.0 * self.passed / self.total if self.total else 0.0
+
+
+def problem_hash(problem: BenchProblem) -> str:
+    """প্রশ্নের prompt/test বদলালে (নতুন dataset revision) পুরনো উত্তর আর ফল বাতিল হয়।"""
+    import hashlib
+    text = json.dumps([problem.prompt, problem.tests, problem.stop_tokens, problem.entry_point])
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
 def row_key(problem: BenchProblem) -> str:
@@ -106,16 +114,18 @@ def run_pass_at_1(cfg: Config, problems: list[BenchProblem], generate: ChatGener
     todo = [p for row in rows if row in measured for p in rows[row]]
     by_id = {p.id: p for p in todo}
 
-    answers = _read(answers_path)
+    hashes = {p.id: problem_hash(p) for p in todo}
+    answers = {k: a for k, a in _read(answers_path).items() if a.get("h") == hashes.get(k)}
     need = [p for p in todo if p.id not in answers]
     log.info("eval %s: %d problems in %d measured rows, %d answers to write", model, len(todo), len(measured), len(need))
     for start in range(0, len(need), ec.chunk_size):
         chunk = need[start:start + ec.chunk_size]
         replies = generate([eval_messages(p, cfg.system_prompt) for p in chunk], 1)
-        _append(answers_path, [{"id": p.id, "row": row_key(p), "response": r[0]} for p, r in zip(chunk, replies)])
-    answers = _read(answers_path)
+        _append(answers_path, [{"id": p.id, "row": row_key(p), "h": hashes[p.id], "response": r[0]}
+                               for p, r in zip(chunk, replies)])
+    answers = {k: a for k, a in _read(answers_path).items() if a.get("h") == hashes.get(k)}
 
-    results = _read(results_path)
+    results = {k: r for k, r in _read(results_path).items() if r.get("h") == hashes.get(k)}
     pending = [a for a in answers.values() if a["id"] in by_id and a["id"] not in results]
 
     def run(answer):
@@ -123,14 +133,14 @@ def run_pass_at_1(cfg: Config, problems: list[BenchProblem], generate: ChatGener
         program = completion(p, answer["response"])
         status = "no_code" if program is None else run_whole(backend, runner_for(p.language), program,
                                                              program_tests(p)).status
-        return {"id": p.id, "row": row_key(p), "status": status}
+        return {"id": p.id, "row": row_key(p), "h": hashes[p.id], "status": status}
 
     with ThreadPoolExecutor(max_workers=cfg.sandbox.workers) as pool:
         for start in range(0, len(pending), ec.chunk_size):
             done = list(pool.map(run, pending[start:start + ec.chunk_size]))
             _append(results_path, [r for r in done if r["status"] != "error"])
             _sandbox_abort(sum(r["status"] == "error" for r in done), len(done))
-    results = _read(results_path)
+    results = {k: r for k, r in _read(results_path).items() if r.get("h") == hashes.get(k)}
 
     missing = sum(1 for p in todo if p.id not in results)
     if missing:

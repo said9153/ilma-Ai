@@ -87,6 +87,94 @@ def reference_program(problem: BenchProblem) -> str | None:
     return problem.prompt.rstrip("\n") + "\n" + problem.reference.strip("\n") + "\n"
 
 
+_PREAMBLE = re.compile(r"^\s*(#include|import\b|use\s|using\s|require\b|package\s|<\?php)")
+# এই ভাষাগুলোতে function-এর বাইরে (আগে) helper function আর import রাখা যায়; Java/C#-এ সব class-এর ভেতরে
+_PREFIX_LANGS = {"c++", "go", "rust", "javascript", "typescript", "php", "swift"}
+_SKIP_START = ("return", "print", "console.", "echo", "fmt.", "std::cout", "cout", "assert", "let ", "var ", "const ")
+
+
+def _indent(line: str) -> str:
+    return line[: len(line) - len(line.lstrip())]
+
+
+def _find_by_name(header: str, lines: list[str]) -> int | None:
+    """header হুবহু না মিললে function-এর নাম দিয়ে তার সংজ্ঞার লাইন (ডাকার লাইন না)।"""
+    m = re.search(r"(\w+)\s*\(", header)
+    if not m:
+        return None
+    pat = re.compile(rf"\b{re.escape(m.group(1))}\s*\(")
+    for i, ln in enumerate(lines):
+        st = ln.strip()
+        if not pat.search(st) or st.startswith(_SKIP_START) or st.endswith(";"):
+            continue
+        nxt = lines[i + 1].strip() if i + 1 < len(lines) else ""
+        if st.endswith("{") or nxt.startswith("{"):
+            return i
+    return None
+
+
+def _go_imports(lines: list[str]) -> tuple[list[str], list[str]]:
+    """(import path, বাকি লাইন)।"""
+    paths, other, block = [], [], False
+    for ln in lines:
+        st = ln.strip()
+        if block:
+            if st == ")":
+                block = False
+            elif st:
+                paths += re.findall(r'"([^"]+)"', st)
+            continue
+        if st.startswith("import ("):
+            block = True
+        elif st.startswith("import "):
+            paths += re.findall(r'"([^"]+)"', st)
+        else:
+            other.append(ln)
+    return paths, other
+
+
+def _with_prefix(language: str, prompt: str, before: list[str], rest: str) -> str:
+    """উত্তরে function-এর আগে যা ছিল (helper, import), prompt-এ নেই এমনগুলো prompt-এর import-এর পরে বসানো।"""
+    if language not in _PREFIX_LANGS:
+        return prompt
+    p_lines = prompt.rstrip("\n").split("\n")
+    seen = {_norm(ln) for ln in p_lines if ln.strip()}
+    imports: list[str] = []
+    if language == "go":
+        paths, before = _go_imports(before)
+        have = set(re.findall(r'"([^"]+)"', prompt))
+        body = "\n".join(before) + "\n" + rest
+        # Go-তে অব্যবহৃত import compile error, তাই শুধু যেগুলো রাখা কোডে ব্যবহার হয়
+        imports = [f'import "{q}"' for q in dict.fromkeys(paths)
+                   if q not in have and re.search(rf"\b{re.escape(q.rsplit('/', 1)[-1])}\.", body)]
+    kept = [ln for ln in before
+            if not (ln.strip() and _norm(ln) in seen) and not ln.lstrip().startswith("package ")
+            and ln.strip() != "<?php"]
+    extra = "\n".join(imports + kept).strip("\n")
+    if not extra:
+        return prompt
+    last, block = -1, False
+    for i, ln in enumerate(p_lines):
+        st = ln.strip()
+        if block:
+            if st == ")":
+                last, block = i, False
+        elif st.startswith("import ("):
+            block = True
+        elif _PREAMBLE.match(ln):
+            last = i
+    return "\n".join(p_lines[: last + 1] + [extra, ""] + p_lines[last + 1:]) + "\n"
+
+
+def _cut_at_end(text: str, stops: list[str]) -> str:
+    """`end`-এ বন্ধ হওয়া ভাষা (Ruby, Julia, Lua): বাম কিনারার প্রথম `end` পর্যন্ত। না পেলে stop token-এ,
+    কিন্তু "\n\n" বাদ দিয়ে, কারণ function-এর ভেতরের ফাঁকা লাইনেই সেটা উত্তর অর্ধেক কেটে দিত।"""
+    m = re.search(r"^end\b[^\n]*", text, re.M)
+    if m:
+        return text[:m.end()]
+    return _cut_at_stop(text, [s for s in stops if s.strip()])
+
+
 def completion(problem: BenchProblem, response: str | None) -> str | None:
     """উত্তর থেকে test ছাড়া পুরো প্রোগ্রাম; কোড না থাকলে None।"""
     if not response:
@@ -101,6 +189,16 @@ def completion(problem: BenchProblem, response: str | None) -> str | None:
     header = next((ln for ln in reversed(prompt.splitlines()) if ln.strip()), "")
     lines = code.splitlines()
     found = next((i for i, ln in enumerate(lines) if _norm(ln) and _norm(ln) == _norm(header)), None)
+    if found is None:
+        found = _find_by_name(header, lines)
+        if found is not None:
+            # signature একটু আলাদা (যেমন parameter-এর নাম): prompt-এর header-এর জায়গায় মডেলেরটা
+            own = lines[found].rstrip()
+            if header.rstrip().endswith("{") and not own.endswith("{"):
+                own += " {"
+            cut = prompt.rstrip("\n").rfind("\n")
+            prompt = prompt[:cut + 1] + _indent(header) + own.lstrip() + "\n"
+            header = own
     rest = "\n".join(lines[found + 1:]) if found is not None else code
     if found is not None and header.rstrip().endswith("{") and not lines[found].rstrip().endswith("{"):
         # মডেল `{` পরের লাইনে লিখেছে; prompt-এ সেটা আগেই আছে
@@ -113,5 +211,7 @@ def completion(problem: BenchProblem, response: str | None) -> str | None:
             # test নিজেই `}` দিয়ে শুরু হলে function বন্ধ করে test, নইলে completion-কেই বন্ধ করতে হয়
             rest = rest[:close] if problem.tests.lstrip().startswith("}") else rest[:close + 1]
     else:
-        rest = _cut_at_stop(rest, problem.stop_tokens)
+        rest = _cut_at_end(rest, problem.stop_tokens)
+    if found is not None and found > 0:
+        prompt = _with_prefix(problem.language, prompt, lines[:found], rest)
     return prompt.rstrip("\n") + "\n" + rest.strip("\n") + "\n"

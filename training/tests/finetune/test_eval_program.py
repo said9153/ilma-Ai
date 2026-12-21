@@ -116,3 +116,57 @@ def test_completion_python_without_entry_point(monkeypatch, prompt):
     assert grade(b, p, PY_WRONG).status == "fail"
     ref = BenchProblem(**{**p.__dict__, "reference": "def add(a, b):\n    return a + b\n"})
     assert run_whole(b, RUNNERS["python"], reference_program(ref), MBPP_TESTS).status == "pass"
+
+
+def test_blank_line_inside_end_block(monkeypatch):
+    # MultiPL-E-এর "\n\n" stop token function-এর ভেতরের ফাঁকা লাইনে কেটে দিত
+    prompt, tests, stops, _, _ = CASES["ruby"]
+    p = problem("ruby", prompt, tests, stops)
+    right = "```ruby\ndef add(a, b)\n  s = a\n\n  s += b\n  s\nend\n\nputs add(1, 2)\n```"
+    wrong = "```ruby\ndef add(a, b)\n  s = a\n\n  s\nend\n```"
+    program = completion(p, right)
+    assert "s += b" in program and program.rstrip().endswith("end") and "puts" not in program
+    jl = problem("julia", "\"\"\"Return the sum.\"\"\"\nfunction add(a::Int64, b::Int64)::Int64\n",
+                 "using Test\n@testset begin\n@test add(1, 2) == 3\nend\n", ["\nfunction", "\nmacro", "\n\n"])
+    jl_program = completion(jl, "```julia\nfunction add(a::Int64, b::Int64)::Int64\n    s = a\n\n    s + b\nend\n```")
+    assert "s + b" in jl_program and jl_program.rstrip().endswith("end")
+    if shutil.which("ruby"):
+        b = local(monkeypatch, "ruby")
+        assert grade(b, p, right).status == "pass"
+        assert grade(b, p, wrong).status == "fail"
+
+
+# চ্যাট উত্তরে প্রায়ই থাকে: আগে helper function, বাড়তি import, বা একটু আলাদা signature
+SHAPES = {
+    "c++": "```cpp\n#include <bits/stdc++.h>\n#include <vector>\nusing namespace std;\n\nlong helper(long x) {\n    return x;\n}\n\n"
+           "long add(long a, long b) {\n    return helper(a) + b;\n}\n\nint main() {\n    return 0;\n}\n```",
+    "go": "```go\npackage main\n\nimport (\n\t\"fmt\"\n\t\"os\"\n\t\"strconv\"\n)\n\nfunc add(a int, b int) int {\n"
+          "\ts, _ := strconv.Atoi(strconv.Itoa(a + b))\n\treturn s\n}\n\nfunc main() {\n\tfmt.Println(add(1, 2))\n\tos.Exit(0)\n}\n```",
+    "rust": "```rust\nuse std::collections::HashMap;\n\nfn twice(x: isize) -> isize {\n    let mut m: HashMap<isize, isize> = HashMap::new();\n"
+            "    m.insert(x, x);\n    m[&x]\n}\n\nfn add(a: isize, b: isize) -> isize {\n    twice(a) + b\n}\n```",
+    "javascript": "```javascript\nconst util = require('node:util');\n\nfunction helper(x) {\n  return x;\n}\n\n"
+                  "function add(a, b) {\n  return helper(a) + b;\n}\n```",
+}
+RENAMED = {
+    "c++": "```cpp\nlong add(long x, long y)\n{\n    return x + y;\n}\n```",
+    "go": "```go\nfunc add(x, y int) int {\n\treturn x + y\n}\n```",
+    "rust": "```rust\npub fn add(x: isize, y: isize) -> isize {\n    x + y\n}\n```",
+}
+
+
+@pytest.mark.parametrize("lang", sorted(SHAPES))
+def test_helpers_and_imports_kept(monkeypatch, lang):
+    b = local(monkeypatch, lang)
+    prompt, tests, stops, _, _ = CASES[lang]
+    p = problem(lang, prompt, tests, stops)
+    r = grade(b, p, SHAPES[lang])
+    assert r.status == "pass", completion(p, SHAPES[lang]) + "\n---\n" + r.stdout + r.stderr
+
+
+@pytest.mark.parametrize("lang", sorted(RENAMED))
+def test_renamed_parameters_pass(monkeypatch, lang):
+    b = local(monkeypatch, lang)
+    prompt, tests, stops, _, _ = CASES[lang]
+    p = problem(lang, prompt, tests, stops)
+    r = grade(b, p, RENAMED[lang])
+    assert r.status == "pass", completion(p, RENAMED[lang]) + "\n---\n" + r.stdout + r.stderr

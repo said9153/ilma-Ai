@@ -21,7 +21,7 @@ def scores(base: dict, final: dict, final_name="dpo"):
 def test_gate_passes_when_better_everywhere():
     r = gate.decide(scores({"he/python": 50, "bangla": 40}, {"he/python": 60, "bangla": 55}), {}, G, "dpo")
     assert r.passed and r.final_model == "dpo"
-    assert r.base_avg == pytest.approx(45.0) and r.final_avg == pytest.approx(57.5)
+    assert r.base_avg == pytest.approx(50.0) and r.final_avg == pytest.approx(60.0)  # গড় শুধু code সারির
     assert r.reasons == []
 
 
@@ -34,7 +34,7 @@ def test_gate_fails_on_one_language_drop():
 
 
 def test_gate_fails_without_average_gain():
-    r = gate.decide(scores({"he/python": 50, "bangla": 40}, {"he/python": 51, "bangla": 39}), {}, G, "dpo")
+    r = gate.decide(scores({"he/python": 50, "bangla": 40}, {"he/python": 50, "bangla": 45}), {}, G, "dpo")
     assert not r.passed
     assert any("average" in x for x in r.reasons)
 
@@ -121,3 +121,49 @@ def test_eval_skips_missing_dpo(eval_cfg):
 def test_eval_requires_an_adapter(eval_cfg):
     with pytest.raises(EmptyStageError, match="run the sft stage first"):
         stage.run_eval(eval_cfg, lambda *a: [], None, {"base": _Gen()})
+
+
+def test_eval_redoes_answers_after_retraining(eval_cfg):
+    _adapter(eval_cfg, "sft")
+    first = stage.run_eval(eval_cfg, lambda *a: [], None, {"base": _Gen(), "sft": _Gen()})
+    old = eval_cfg.work_dir / "eval" / "sft" / "answers.jsonl"
+    old.write_text('{"id": "x", "response": "old model"}\n')
+    base_old = eval_cfg.work_dir / "eval" / "base" / "answers.jsonl"
+    base_old.write_text('{"id": "x", "response": "base"}\n')
+    stage.run_eval(eval_cfg, lambda *a: [], None, {"base": _Gen(), "sft": _Gen()})
+    assert old.exists()  # কিছু বদলায়নি: রাখা হয়
+    (eval_cfg.work_dir / "sft" / "adapter" / "adapter_model.safetensors").write_bytes(b"retrained")
+    second = stage.run_eval(eval_cfg, lambda *a: [], None, {"base": _Gen(), "sft": _Gen()})
+    assert not old.exists() and base_old.exists()  # নতুন adapter: শুধু sft-এর পুরনো উত্তর মোছা
+    assert first.fingerprint and second.fingerprint != first.fingerprint
+
+
+def test_eval_removes_stale_gate_first(eval_cfg, monkeypatch):
+    _adapter(eval_cfg, "sft")
+    gate_path = eval_cfg.work_dir / "eval" / "gate.json"
+    gate_path.parent.mkdir(parents=True)
+    gate_path.write_text('{"passed": true}')
+
+    def boom(cfg, adapters):
+        raise RuntimeError("oom")
+    monkeypatch.setattr(stage, "language_losses", boom)
+    with pytest.raises(RuntimeError):
+        stage.run_eval(eval_cfg, lambda *a: [], None, {"base": _Gen(), "sft": _Gen()})
+    assert not gate_path.exists() and gate.read_gate(eval_cfg) is None
+
+
+def test_bangla_alone_cannot_lift_the_average():
+    # base প্রায় ইংরেজিতে উত্তর দেয়, তাই bangla বড় লাফ দিতে পারে; code খারাপ হলে তবু fail
+    r = gate.decide(scores({"he/python": 50, "mb/python": 50, "bangla": 10},
+                           {"he/python": 49, "mb/python": 49, "bangla": 90}), {}, G, "dpo")
+    assert not r.passed and any("average" in x for x in r.reasons)
+    drop = gate.decide(scores({"he/python": 50, "bangla": 60}, {"he/python": 60, "bangla": 50}), {}, G, "dpo")
+    assert not drop.passed and any("bangla" in x for x in drop.reasons)  # bangla-র নামা তবু ধরা পড়ে
+
+
+def test_row_where_base_passes_nothing_is_not_counted():
+    # base একটাও pass না করলে সম্ভবত image/harness ভাঙা (যেমন Perl-এ Test::Deep নেই): গোনা হয় না, সতর্ক করা হয়
+    r = gate.decide(scores({"he/python": 50, "mpe:humaneval-pl/perl": 0},
+                           {"he/python": 60, "mpe:humaneval-pl/perl": 40}), {}, G, "dpo")
+    assert r.passed and r.final_avg == pytest.approx(60.0)
+    assert any("mpe:humaneval-pl/perl" in w and "base passed 0" in w for w in r.warnings)

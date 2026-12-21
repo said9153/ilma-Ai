@@ -236,8 +236,9 @@ score গুলো base, SFT আর DPO-কে **একে অপরের স�
 
 শুধু সেই সারিগুলো গোনা হয় যেগুলো base আর শেষ মডেল দুটোতেই মাপা হয়েছে (প্রতি benchmark × ভাষা, যেখানে অন্তত `min_problems`টা প্রশ্ন আছে, আর `bangla`)।
 
-- গড় score base-এর চেয়ে `min_avg_gain`-এর (০) বেশি হতে হবে।
-- কোনো সারি `max_drop_points`-এর (২ পয়েন্ট) বেশি নামতে পারবে না।
+- benchmark সারিগুলোর গড় score base-এর চেয়ে `min_avg_gain`-এর (০) বেশি হতে হবে। `bangla` গড়ে নেই, কারণ base প্রায় ইংরেজিতে উত্তর দেয়, তাই বাংলার বড় লাফ code খারাপ হওয়া ঢেকে দিতে পারত।
+- base যে benchmark সারিতে একটাও pass করেনি, সেটা গোনা হয় না (সম্ভবত সেই ভাষার image ভাঙা), report-এ সতর্কতা দেখায়।
+- কোনো সারি (`bangla`-সহ) `max_drop_points`-এর (২ পয়েন্ট) বেশি নামতে পারবে না।
 - `min_loss_rows`-এর (২০) বেশি val সারি আছে এমন কোনো ভাষার loss `max_loss_increase`-এর (০.০৫) বেশি বাড়তে পারবে না।
 
 সংখ্যাগুলো প্রথম আসল রানের পর বদলানো যাবে। ফলাফল `eval/gate.json`-এ; `export` (পরের plan) এটা মানবে।
@@ -249,10 +250,11 @@ exit code: **0** gate pass, **3** gate fail (report তবু লেখা হ�
 - `report.md`: gate-এর রায় আর কারণ সবার আগে, তারপর প্রতি সারির score (base | sft | dpo | পার্থক্য), "not measured" তালিকা, loss টেবিল, বাংলা গণনা
 - `scores.json`, `gate.json`, `loss.json`
 - `<model>/answers.jsonl`, `results.jsonl`, `bangla.jsonl`: মাঝপথে থামলে একই command আবার চালান, শেষ হওয়া উত্তর আবার হয় না
+- আবার train করলে (adapter বদলালে), বা base মডেল, system prompt, `max_tokens` বদলালে সেই মডেলের পুরনো উত্তর মুছে নতুন করে লেখানো হয়; কোনো প্রশ্ন বদলালে শুধু সেটা আবার। eval শুরুতেই পুরনো `gate.json` মোছে, আর `gate.json`-এ শেষ মডেলের `fingerprint` থাকে, যাতে export দেখে এই মডেলটাই মাপা হয়েছিল
 
 ### reference self-check
 
-কোনো মডেল চালানোর আগে HumanEval+/MBPP+-এর নিজের সমাধান চালানো হয়। `reference_min_pass`-এর (৯৫%) কম pass করলে harness বা image ভাঙা, তাই eval থেমে যায়, সব মডেলকে ভুল করে ০ দেয় না। sandbox-এর error (Docker সমস্যা) কখনো fail হিসেবে গোনা হয় না; পরের রানে আবার চলে।
+কোনো মডেল চালানোর আগে HumanEval+/MBPP+-এর নিজের সমাধান চালানো হয়। `reference_min_pass`-এর (৯৫%) কম pass করলে Python-এর harness বা image ভাঙা, তাই eval থেমে যায়। MultiPL-E-এর নিজের সমাধান নেই, তাই অন্য ভাষার image এভাবে যাচাই হয় না; সেখানে base কোনো সারিতে একটাও pass না করলে সারিটা gate-এ গোনা হয় না আর report-এ সতর্কতা আসে। সেই সতর্কতা দেখলে ভাষাটার image ঠিক করুন। sandbox-এর error (Docker সমস্যা) কখনো fail হিসেবে গোনা হয় না; পরের রানে আবার চলে।
 
 জানা ঝুঁকি, প্রথম রানের আগে দেখুন:
 
