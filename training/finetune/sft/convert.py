@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from finetune.data.schema import Example, read_jsonl
@@ -30,3 +31,22 @@ def load_rows(paths: list[Path]) -> tuple[list[dict], int]:
             else:
                 rows.append(r)
     return rows, skipped
+
+
+def write_rows(paths: list[Path], out: Path) -> tuple[int, int]:
+    """load_rows-এর মতোই, কিন্তু সারিগুলো RAM-এ না রেখে সরাসরি out ফাইলে লেখে। (লেখা, বাদ) সংখ্যা।"""
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    written = skipped = 0
+    with out.open("w", encoding="utf-8") as f:
+        for path in paths:
+            if not Path(path).exists():
+                continue
+            for d in read_jsonl(path):
+                r = to_prompt_completion(Example.from_dict(d))
+                if r is None:
+                    skipped += 1
+                else:
+                    f.write(json.dumps(r, ensure_ascii=False) + "\n")
+                    written += 1
+    return written, skipped

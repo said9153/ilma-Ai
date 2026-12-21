@@ -119,6 +119,7 @@ sft:
   bf16: true
   quantize_4bit: false    # Flow (7B)-এ true: QLoRA, ২৪ GB GPU-তে চলে
   max_steps: -1           # -1 মানে epochs অনুযায়ী চলবে
+  num_proc: 0             # tokenize-এর process; 0 মানে CPU-র অর্ধেক (বড় ডেটায়)
   seed: 1234
 
 # বাংলা ব্যাখ্যা (python -m finetune bangla --config ...)
@@ -130,4 +131,8 @@ bangla:
   min_bangla_ratio: 0.5   # কোড বাদে লেখার অন্তত অর্ধেক অক্ষর বাংলা হতে হবে
   max_tokens: 2048
   review_samples: 30      # review.md-তে কয়টা নমুনা, মানুষ পড়ে দেখার জন্য
+  chunk_size: 2000        # এতগুলো শেষ হলেই ফাইলে লেখা হয়; crash হলে আবার চালালে বাকিগুলো করে
+  tensor_parallel_size: 1 # 32B মডেল কয়টা GPU-তে ভাগ করে চলবে (২টা ৪৮ GB GPU হলে 2)
+  max_model_len: 8192
+  gpu_memory_utilization: 0.9
   seed: 1234

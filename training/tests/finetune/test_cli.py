@@ -42,3 +42,22 @@ def test_sft_before_data_exits_1(make_config, capsys):
     pytest.importorskip("trl")
     assert main(["sft", "--config", str(make_config())]) == 1
     assert "run the data stage first" in capsys.readouterr().err
+
+
+def test_resume_decision_is_shown(make_config, write_rows, capsys):
+    """I2: --resume কী করল, CLI ব্যবহারকারী দেখতে পায়।"""
+    pytest.importorskip("trl")
+    from .conftest import row
+    write_rows("data/sft.jsonl", [row(i) for i in range(4)])
+    assert main(["sft", "--config", str(make_config()), "--resume"]) == 0
+    assert "no checkpoint found, starting fresh" in capsys.readouterr().err
+
+
+def test_old_checkpoints_exit_1(make_config, write_rows, capsys):
+    pytest.importorskip("trl")
+    from .conftest import row
+    write_rows("data/sft.jsonl", [row(i) for i in range(4)])
+    cfg = str(make_config())
+    assert main(["sft", "--config", cfg]) == 0
+    assert main(["sft", "--config", cfg]) == 1
+    assert "--resume" in capsys.readouterr().err

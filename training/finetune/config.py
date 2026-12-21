@@ -68,6 +68,7 @@ class TrainConfig:
     bf16: bool = True
     quantize_4bit: bool = False
     max_steps: int = -1  # -1 মানে epochs অনুযায়ী
+    num_proc: int = 0  # tokenize করার process; 0 মানে বড় ডেটায় CPU-র অর্ধেক, ছোট ডেটায় ১টা
     seed: int = 1234
 
 
@@ -168,6 +169,8 @@ def load_config(path: str | Path) -> Config:
     for key in ("learning_rate", "epochs"):
         if getattr(sft, key) <= 0:
             raise ConfigError(f"sft.{key} must be > 0, got {getattr(sft, key)}")
+    if sft.num_proc < 0:
+        raise ConfigError(f"sft.num_proc must be >= 0, got {sft.num_proc}")
     if sft.max_length < 64:
         raise ConfigError(f"sft.max_length must be >= 64, got {sft.max_length}")
     if not 0 <= sft.lora_dropout < 1 or not 0 <= sft.warmup_ratio < 1:

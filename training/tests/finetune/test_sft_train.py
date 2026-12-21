@@ -21,9 +21,12 @@ def data(write_rows, n_train=8, n_val=2):
 
 
 def test_loss_only_on_answer(make_config, write_rows):
+    write_rows_fixture = write_rows
+    from finetune.sft.convert import write_rows
     cfg = load_config(make_config())
-    rows = [{"prompt": row(0)["messages"][:2], "completion": [row(0)["messages"][2]]}]
-    trainer = train.build_trainer(cfg, rows, [])
+    src = write_rows_fixture("data/sft.jsonl", [row(0)])
+    write_rows([src], cfg.work_dir / "rows.jsonl")
+    trainer = train.build_trainer(cfg, cfg.work_dir / "rows.jsonl", None)
     first = trainer.train_dataset[0]
     answer_ids = [t for t in first["labels"] if t != -100]
     assert trainer.processing_class.decode(answer_ids) == row(0)["messages"][2]["content"] + "<|im_end|>\n"
@@ -98,3 +101,25 @@ def test_4bit_without_cuda_fails_early(make_config, write_rows, monkeypatch):
     cfg = load_config(make_config("sft: {quantize_4bit: true}"))
     with pytest.raises(ConfigError, match="quantize_4bit needs a CUDA GPU"):
         train.run_sft(cfg)
+
+
+# --- final review fixes ---
+
+def test_fresh_run_refuses_old_checkpoints(make_config, write_rows):
+    """I1: পুরনো রানের checkpoint থাকলে নতুন রান চুপচাপ শুরু হবে না (rotation সেগুলো মুছে ফেলত না)।"""
+    data(write_rows)
+    cfg = load_config(make_config())
+    train.run_sft(cfg)
+    with pytest.raises(train.RunStateError, match="--resume"):
+        train.run_sft(cfg)
+
+
+def test_rows_go_through_files(make_config, write_rows):
+    """I5: সারিগুলো ফাইলে লেখা হয় আর সেখান থেকে (memory-mapped) পড়া হয়, সব RAM-এ list করে না।"""
+    data(write_rows)
+    cfg = load_config(make_config("sft: {num_proc: 1, max_steps: 1, bf16: false, batch_size: 2, "
+                                  "grad_accum: 1, max_length: 256, lora_r: 4, lora_alpha: 8}"))
+    train.run_sft(cfg)
+    rows = (cfg.work_dir / "sft" / "train_rows.jsonl").read_text(encoding="utf-8").splitlines()
+    assert len(rows) == 8 and json.loads(rows[0])["completion"][0]["role"] == "assistant"
+    assert (cfg.work_dir / "sft" / "val_rows.jsonl").exists()

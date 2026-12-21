@@ -1,7 +1,9 @@
 """`sft` ধাপ: LoRA দিয়ে instruction training, loss শুধু উত্তরে।
 
 পড়ে: work_dir/data/sft.jsonl, data/val.jsonl, আর থাকলে bangla/bangla.jsonl
-লেখে: work_dir/sft/adapter/ (LoRA adapter + tokenizer), sft/checkpoints/, sft/report.json
+লেখে: work_dir/sft/adapter/ (LoRA adapter + tokenizer), sft/checkpoints/, sft/report.json,
+      আর sft/train_rows.jsonl, val_rows.jsonl (TRL-এর রূপে; ফাইল থেকে পড়লে RAM কম লাগে আর
+      tokenize করা অংশ cache হয়, তাই --resume-এ আবার tokenize করতে হয় না)
 """
 
 from __future__ import annotations
@@ -11,13 +13,21 @@ import logging
 import math
 import os
 from dataclasses import asdict, dataclass
+from pathlib import Path
 
 from finetune.config import Config, ConfigError
 from finetune.data.pipeline import EmptyStageError
-from finetune.sft.convert import load_rows
+from finetune.sft.convert import write_rows
 from finetune.tiny_model import TINY, build_tiny
 
 log = logging.getLogger("finetune.sft")
+
+# এর চেয়ে কম সারিতে একাধিক process চালানোর খরচ লাভের চেয়ে বেশি
+_PARALLEL_FROM = 10_000
+
+
+class RunStateError(RuntimeError):
+    """আগের রানের checkpoint থাকা অবস্থায় --resume ছাড়া নতুন রান।"""
 
 
 @dataclass
@@ -58,8 +68,15 @@ def load_base(cfg: Config):
     return model, tok
 
 
-def build_trainer(cfg: Config, train_rows: list[dict], val_rows: list[dict]):
-    from datasets import Dataset
+def _num_proc(cfg: Config, rows: int) -> int | None:
+    """None মানে মূল process-এই; datasets 1 দিলেও আলাদা process খোলে, তাই 1-কে None করা হয়।"""
+    n = cfg.sft.num_proc or ((os.cpu_count() or 2) // 2 if rows >= _PARALLEL_FROM else 1)
+    return n if n > 1 else None
+
+
+def build_trainer(cfg: Config, train_path: Path, val_path: Path | None, train_rows: int = 0):
+    """train_path/val_path: prompt/completion সারির JSONL (write_rows-এর আউটপুট)।"""
+    from datasets import load_dataset
     from peft import LoraConfig
     from trl import SFTConfig, SFTTrainer
 
@@ -75,15 +92,17 @@ def build_trainer(cfg: Config, train_rows: list[dict], val_rows: list[dict]):
         logging_steps=s.logging_steps, max_length=s.max_length, packing=False,
         completion_only_loss=True,
         bf16=s.bf16 and cuda, use_cpu=not cuda, activation_checkpointing=cuda,
-        eval_strategy="steps" if val_rows else "no", eval_steps=s.eval_steps,
+        eval_strategy="steps" if val_path else "no", eval_steps=s.eval_steps,
+        dataset_num_proc=_num_proc(cfg, train_rows),
         save_strategy="steps", save_steps=s.save_steps, save_total_limit=s.save_total_limit,
         report_to="none", seed=s.seed,
     )
     lora = LoraConfig(r=s.lora_r, lora_alpha=s.lora_alpha, lora_dropout=s.lora_dropout,
                       target_modules=s.target_modules, task_type="CAUSAL_LM")
+    def load(path: Path):
+        return load_dataset("json", data_files=str(path), split="train")
     return SFTTrainer(model=model, args=args, processing_class=tok, peft_config=lora,
-                      train_dataset=Dataset.from_list(train_rows),
-                      eval_dataset=Dataset.from_list(val_rows) if val_rows else None)
+                      train_dataset=load(train_path), eval_dataset=load(val_path) if val_path else None)
 
 
 def run_sft(cfg: Config, resume: bool = False) -> SftReport:
@@ -93,8 +112,17 @@ def run_sft(cfg: Config, resume: bool = False) -> SftReport:
     if cfg.sft.quantize_4bit and not _cuda():
         raise ConfigError("quantize_4bit needs a CUDA GPU (set sft.quantize_4bit: false on CPU)")
 
-    train_rows, skipped = load_rows([data / "sft.jsonl", cfg.work_dir / "bangla" / "bangla.jsonl"])
-    val_rows, val_skipped = load_rows([data / "val.jsonl"])
+    ckpt_dir = cfg.work_dir / "sft" / "checkpoints"
+    old = sorted(ckpt_dir.glob("checkpoint-*")) if ckpt_dir.is_dir() else []
+    if old and not resume:
+        # না থামালে নতুন রানের ছোট নম্বরের checkpoint rotation-এ মুছে যায়, আর পরে --resume পুরনো রান চালায়
+        raise RunStateError(f"checkpoints from an earlier run exist in {ckpt_dir}: use --resume to continue "
+                            f"that run, or delete the folder to start over")
+
+    out = cfg.work_dir / "sft"
+    train_rows, skipped = write_rows([data / "sft.jsonl", cfg.work_dir / "bangla" / "bangla.jsonl"],
+                                     out / "train_rows.jsonl")
+    val_rows, val_skipped = write_rows([data / "val.jsonl"], out / "val_rows.jsonl")
     skipped += val_skipped
     if not train_rows:
         raise EmptyStageError(f"no usable training rows ({skipped} skipped)")
@@ -102,20 +130,20 @@ def run_sft(cfg: Config, resume: bool = False) -> SftReport:
     checkpoint = None
     if resume:
         from transformers.trainer_utils import get_last_checkpoint
-        ckpt_dir = cfg.work_dir / "sft" / "checkpoints"
-        checkpoint = get_last_checkpoint(str(ckpt_dir)) if ckpt_dir.is_dir() else None
+        checkpoint = get_last_checkpoint(str(ckpt_dir)) if old else None
         if checkpoint:
             log.info("resuming from %s", checkpoint)
         else:
             log.info("no checkpoint found, starting fresh")
 
-    trainer = build_trainer(cfg, train_rows, val_rows)
+    trainer = build_trainer(cfg, out / "train_rows.jsonl", out / "val_rows.jsonl" if val_rows else None,
+                            train_rows=train_rows)
     result = trainer.train(resume_from_checkpoint=checkpoint)
     eval_loss = trainer.evaluate()["eval_loss"] if val_rows else None
 
     adapter = cfg.work_dir / "sft" / "adapter"
     trainer.save_model(str(adapter))
-    report = SftReport(train_rows=len(train_rows), val_rows=len(val_rows), skipped=skipped,
+    report = SftReport(train_rows=train_rows, val_rows=val_rows, skipped=skipped,
                        train_loss=float(result.training_loss),
                        eval_loss=None if eval_loss is None or math.isnan(eval_loss) else float(eval_loss),
                        adapter=str(adapter))

@@ -3,9 +3,24 @@
 from __future__ import annotations
 
 import argparse
+import logging
 import sys
 
 STAGES = ("data", "bangla", "sft", "sample", "execute", "dpo", "eval", "export")
+
+
+class _Stderr(logging.Handler):
+    """finetune-এর log বার্তা stderr-এ, যাতে CLI ব্যবহারকারী দেখে (যেমন --resume কী করল)।"""
+
+    def emit(self, record: logging.LogRecord) -> None:
+        print(self.format(record), file=sys.stderr)
+
+
+def _show_logs() -> None:
+    logger = logging.getLogger("finetune")
+    if not any(isinstance(h, _Stderr) for h in logger.handlers):
+        logger.addHandler(_Stderr())
+    logger.setLevel(logging.INFO)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -14,6 +29,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", required=True, help="YAML config ফাইল")
     parser.add_argument("--resume", action="store_true", help="sft: শেষ checkpoint থেকে আবার শুরু")
     args = parser.parse_args(argv)
+    _show_logs()
 
     if args.stage == "bangla":
         return _bangla(args.config)
@@ -67,7 +83,7 @@ def _sft(config: str, resume: bool) -> int:
     from finetune.data.pipeline import EmptyStageError
 
     try:
-        from finetune.sft.train import run_sft
+        from finetune.sft.train import RunStateError, run_sft
         cfg = load_config(config)
         report = run_sft(cfg, resume=resume)
     except ImportError as e:
@@ -75,6 +91,9 @@ def _sft(config: str, resume: bool) -> int:
               file=sys.stderr)
         return 1
     except (ConfigError, EmptyStageError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    except RunStateError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
     for key, value in vars(report).items():
