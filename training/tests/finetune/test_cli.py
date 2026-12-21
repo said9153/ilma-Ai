@@ -6,8 +6,8 @@ TINY = "finetune/configs/tiny.yaml"
 
 
 def test_unimplemented_stage_exits_2(capsys):
-    assert main(["sample", "--config", TINY]) == 2
-    assert "stage 'sample' is not implemented yet" in capsys.readouterr().err
+    assert main(["eval", "--config", TINY]) == 2
+    assert "stage 'eval' is not implemented yet" in capsys.readouterr().err
 
 
 def test_unknown_stage_errors():
@@ -106,3 +106,33 @@ def test_problems_cli_without_docker_exits_1(make_config, monkeypatch, capsys):
     monkeypatch.setattr(backend, "docker_available", lambda: "no docker")
     assert main(["problems", "--config", str(make_config("sandbox: {backend: docker}"))]) == 1
     assert "docker is not available: no docker" in capsys.readouterr().err
+
+
+@pytest.fixture
+def tiny_adapter(tmp_path):
+    pytest.importorskip("peft")
+    from peft import LoraConfig, get_peft_model
+
+    from finetune.tiny_model import build_tiny
+    model, _ = build_tiny(0)
+    path = tmp_path / "work" / "sft" / "adapter"
+    get_peft_model(model, LoraConfig(r=4, lora_alpha=8, target_modules="all-linear")).save_pretrained(str(path))
+    return path
+
+
+def test_sample_cli_tiny(make_config, tiny_adapter, capsys):
+    from finetune.problems.schema import Problem, append_problems
+    cfg = make_config("sample: {engine: hf, n: 2, max_tokens: 16}")
+    probs = [Problem(id=f"ps:{i}:python", source="ps", language="python", prompt="Add.", tests="assert add(1,2)==3",
+                     entry_point="add", signature=None, reference=None, origin=None) for i in range(2)]
+    append_problems(tiny_adapter.parents[1] / "problems" / "problems.jsonl", probs)
+    assert main(["sample", "--config", str(cfg)]) == 0
+    out = capsys.readouterr().out
+    assert "written" in out
+    path = tiny_adapter.parents[1] / "sample" / "samples.jsonl"
+    assert not path.exists() or len(path.read_text().splitlines()) <= 4
+
+
+def test_sample_cli_without_adapter_exits_1(make_config, capsys):
+    assert main(["sample", "--config", str(make_config("sample: {engine: hf}"))]) == 1
+    assert "run the" in capsys.readouterr().err

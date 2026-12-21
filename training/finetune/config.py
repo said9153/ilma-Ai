@@ -123,6 +123,23 @@ class ProblemsConfig:
 
 
 @dataclass(frozen=True)
+class SampleConfig:
+    """SFT মডেল দিয়ে প্রতিটা সমস্যার কয়েকটা উত্তর লেখানো।"""
+    n: int = 8
+    temperature: float = 0.8
+    top_p: float = 0.95
+    max_tokens: int = 1024
+    engine: Literal["vllm", "hf"] = "vllm"
+    adapter: str | None = None  # None মানে work_dir/sft/adapter
+    max_problems: int | None = None
+    chunk_size: int = 256
+    tensor_parallel_size: int = 1
+    max_model_len: int = 4096
+    gpu_memory_utilization: float = 0.9
+    seed: int = 1234
+
+
+@dataclass(frozen=True)
 class Config:
     name: str
     base_model: str
@@ -136,6 +153,7 @@ class Config:
     bangla: BanglaConfig = field(default_factory=BanglaConfig)
     sandbox: SandboxConfig = field(default_factory=SandboxConfig)
     problems: ProblemsConfig = field(default_factory=ProblemsConfig)
+    sample: SampleConfig = field(default_factory=SampleConfig)
 
 
 def _require(d: dict, key: str, where: str) -> Any:
@@ -270,6 +288,23 @@ def load_config(path: str | Path) -> Config:
 
     problems = _problems(raw.get("problems"))
 
+    sample = _sub(SampleConfig, raw.get("sample"), "sample")
+    if sample.n < 2:
+        raise ConfigError(f"sample.n must be >= 2 (a pair needs two answers), got {sample.n}")
+    if sample.engine not in ("vllm", "hf"):
+        raise ConfigError(f"sample.engine must be 'vllm' or 'hf', got '{sample.engine}'")
+    for key in ("max_tokens", "chunk_size", "tensor_parallel_size"):
+        if getattr(sample, key) < 1:
+            raise ConfigError(f"sample.{key} must be >= 1, got {getattr(sample, key)}")
+    if sample.max_problems is not None and sample.max_problems < 1:
+        raise ConfigError(f"sample.max_problems must be >= 1, got {sample.max_problems}")
+    if sample.temperature < 0:
+        raise ConfigError(f"sample.temperature must be >= 0, got {sample.temperature}")
+    if not 0 < sample.top_p <= 1:
+        raise ConfigError(f"sample.top_p must be in (0, 1], got {sample.top_p}")
+    if sample.max_model_len < 256 or not 0 < sample.gpu_memory_utilization <= 1:
+        raise ConfigError("sample.max_model_len must be >= 256 and sample.gpu_memory_utilization in (0, 1]")
+
     work_dir = Path(raw["work_dir"])
     if not work_dir.is_absolute():
         work_dir = (path.parent / work_dir).resolve()
@@ -287,4 +322,5 @@ def load_config(path: str | Path) -> Config:
         bangla=bangla,
         sandbox=sandbox,
         problems=problems,
+        sample=sample,
     )

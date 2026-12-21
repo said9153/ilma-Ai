@@ -147,3 +147,15 @@ def test_problem_set_must_be_problem_format(tmp_path):
 def test_problems_rejects_bad_values(tmp_path, key, value):
     with pytest.raises(ConfigError, match=f"problems.{key}"):
         load_config(write(tmp_path, extra=f"problems: {{{key}: {value}}}"))
+
+
+def test_config_sample_defaults(tmp_path):
+    s = load_config(write(tmp_path)).sample
+    assert (s.n, s.temperature, s.max_tokens, s.engine, s.adapter) == (8, 0.8, 1024, "vllm", None)
+
+
+@pytest.mark.parametrize("key,value", [("n", 1), ("engine", "tgi"), ("max_tokens", 0), ("chunk_size", 0),
+                                       ("top_p", 0), ("temperature", -1), ("max_problems", 0)])
+def test_config_sample_rejects_bad_values(tmp_path, key, value):
+    with pytest.raises(ConfigError, match=f"sample.{key}"):
+        load_config(write(tmp_path, extra=f"sample: {{{key}: {value}}}"))

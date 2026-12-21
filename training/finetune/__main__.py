@@ -39,6 +39,8 @@ def main(argv: list[str] | None = None) -> int:
         return _execute(args.config)
     if args.stage == "problems":
         return _problems(args.config)
+    if args.stage == "sample":
+        return _sample(args.config)
     if args.stage != "data":
         print(f"stage '{args.stage}' is not implemented yet", file=sys.stderr)
         return 2
@@ -165,6 +167,41 @@ def _problems(config: str) -> int:
         rejected = sum(report.rejected.get(lang, {}).values())
         print(f"{lang:>12}: {kept} kept, {rejected} rejected")
     print(f"report: {cfg.work_dir / 'problems' / 'report.md'}")
+    return 0
+
+
+def _sample(config: str) -> int:
+    from finetune.config import ConfigError, load_config
+    from finetune.data.pipeline import EmptyStageError
+    from finetune.sample.stage import adapter_path, run_sample
+
+    try:
+        cfg = load_config(config)
+        sc = cfg.sample
+        if not (cfg.work_dir / "problems" / "problems.jsonl").exists():
+            raise EmptyStageError(f"run the problems stage first: {cfg.work_dir / 'problems' / 'problems.jsonl'} not found")
+        adapter = adapter_path(cfg)  # মডেল নামানোর আগেই
+        if sc.engine == "vllm":
+            from finetune.generate import vllm_chat
+            generate = vllm_chat(cfg.base_model, adapter=adapter, lora_rank=cfg.sft.lora_r, temperature=sc.temperature,
+                                 top_p=sc.top_p, max_tokens=sc.max_tokens, tensor_parallel_size=sc.tensor_parallel_size,
+                                 max_model_len=sc.max_model_len, gpu_memory_utilization=sc.gpu_memory_utilization,
+                                 seed=sc.seed)
+        else:
+            from finetune.generate import hf_chat
+            generate = hf_chat(cfg.base_model, adapter=adapter, temperature=sc.temperature, top_p=sc.top_p,
+                               max_tokens=sc.max_tokens, seed=sc.seed)
+        report = run_sample(cfg, generate)
+    except ImportError as e:
+        print(f"error: libraries missing (vllm needs a GPU machine): pip install -r finetune/requirements-train.txt ({e})",
+              file=sys.stderr)
+        return 1
+    except (ConfigError, EmptyStageError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    for key, value in vars(report).items():
+        print(f"{key:>12}: {value}")
+    print(f"samples: {cfg.work_dir / 'sample' / 'samples.jsonl'}")
     return 0
 
 
