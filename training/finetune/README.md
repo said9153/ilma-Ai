@@ -5,7 +5,8 @@ Ilma-র নিজের code মডেল বানানোর pipeline। প
 | ধাপ | কাজ | অবস্থা |
 |---|---|---|
 | `data` | ডেটা নামানো, পরিষ্কার করা, ভাষা অনুযায়ী মেশানো | ✅ তৈরি |
-| `sft` | LoRA দিয়ে instruction training | এখনো না |
+| `bangla` | কিছু উত্তরের ব্যাখ্যা বাংলায় লেখানো, কোড অপরিবর্তিত | ✅ তৈরি (GPU-তে চালানো বাকি) |
+| `sft` | LoRA দিয়ে instruction training | ✅ তৈরি (GPU-তে চালানো বাকি) |
 | `sample`, `execute`, `dpo` | কোড চালিয়ে শেখানো | এখনো না |
 | `eval` | base মডেলের সাথে score তুলনা | এখনো না |
 | `export` | Ollama মডেল (`ilma-spark:1.0`) | এখনো না |
@@ -58,6 +59,46 @@ python -m finetune data --config finetune/configs/spark.yaml
 
 `report.md`-এ `skipped_malformed` অনেক বড় হলে বুঝবেন কোনো ডেটাসেটের field-এর নাম config-এ ভুল। `spark.yaml`-এ সেই ডেটাসেটের `fields` ঠিক করুন।
 
+## বাংলা ডেটা বানানো (`bangla`)
+
+ডেটা ধাপের পরে, GPU মেশিনে চালাবেন। এটা বড় মডেল (Qwen2.5-Coder-32B) দিয়ে কিছু উত্তরের ব্যাখ্যা বাংলায় নতুন করে লেখায়। কোড এক অক্ষরও বদলালে, বা লেখা বাংলা না হলে, সেই উত্তর বাদ যায়।
+
+১. Training-এর প্যাকেজ install করুন:
+
+```bash
+pip install -r finetune/requirements-train.txt
+```
+
+২. চালান:
+
+```bash
+python -m finetune bangla --config finetune/configs/spark.yaml
+```
+
+৩. `runs/spark/bangla/review.md` খুলে নমুনাগুলো পড়ুন। কোনোটা খারাপ লাগলে তার id-র সারি `bangla.jsonl` থেকে মুছে দিন।
+
+কতটা উদাহরণ বাংলা হবে, তা `spark.yaml`-এর `bangla.share` ঠিক করে (শুরুতে ৫%)। বাড়ালে GPU খরচও বাড়ে।
+
+## SFT চালানো (`sft`)
+
+GPU মেশিনে, ডেটা (আর চাইলে বাংলা) ধাপের পরে:
+
+```bash
+python -m finetune sft --config finetune/configs/spark.yaml
+```
+
+- মাঝপথে বন্ধ হয়ে গেলে শেষ checkpoint থেকে আবার শুরু করুন:
+
+```bash
+python -m finetune sft --config finetune/configs/spark.yaml --resume
+```
+
+- মডেল শুধু উত্তর লেখা শেখে। প্রশ্নের অংশে loss ধরা হয় না।
+- আউটপুট `runs/spark/sft/`-এ: `adapter/` (LoRA adapter), `checkpoints/`, আর `report.json` (train loss, val loss, কত সারি গেল)।
+- Flow (7B)-এর জন্য config-এ `sft.quantize_4bit: true` দিন (QLoRA), যাতে ২৪ GB GPU-তে চলে।
+
+**এখনকার অবস্থা:** দুটো ধাপই একটা ছোট random মডেল দিয়ে CPU-তে test করা। আসল GPU-তে এখনো চালানো হয়নি।
+
 ## Test
 
 GPU বা ইন্টারনেট ছাড়াই চলে:
@@ -65,3 +106,5 @@ GPU বা ইন্টারনেট ছাড়াই চলে:
 ```bash
 python -m pytest -q
 ```
+
+শুধু `requirements.txt` install থাকলে SFT-এর test গুলো skip হয়। সব test চালাতে আগে `pip install -r finetune/requirements-train.txt` করুন।

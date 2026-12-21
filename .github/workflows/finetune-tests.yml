@@ -16,3 +16,18 @@ jobs:
       - run: pip install pyyaml datasketch pytest
       - working-directory: training
         run: python -m pytest -q
+
+  # torch, TRL, PEFT সহ সব test (ছোট random মডেল দিয়ে CPU-তে SFT চলে)
+  train-tests:
+    runs-on: ubuntu-latest
+    env:
+      HF_HUB_OFFLINE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --index-url https://download.pytorch.org/whl/cpu torch
+      - run: pip install "transformers>=5.0" "trl>=1.20" "peft>=0.22" "accelerate>=1.0" "tokenizers>=0.20" datasets pyyaml datasketch pytest
+      - working-directory: training
+        run: python -m pytest -q
