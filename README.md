@@ -138,7 +138,31 @@ flutter build apk --release --dart-define=ILMA_SERVER=https://আপনার-�
 
 APK তৈরি হবে এখানে: `app/build/app/outputs/flutter-apk/app-release.apk`
 
-**Play Store-এ দেওয়ার আগে:** এখন APK debug key দিয়ে sign করা হয়, যা নিজে install করার জন্য ঠিক আছে। Play Store-এর জন্য নিজের release key বানাতে হবে।
+### Release key দিয়ে sign করা (Play Store-এর জন্য)
+
+`app/android/key.properties` ফাইল থাকলে release build নিজের key দিয়ে sign হয়। না থাকলে debug key দিয়ে হয়, যা শুধু নিজে install করার জন্য ঠিক আছে।
+
+`key.properties` দেখতে এমন:
+
+```properties
+storePassword=...
+keyPassword=...
+keyAlias=ilma-upload
+storeFile=/home/আপনার-নাম/ilma-keys/ilma-upload.jks
+```
+
+Play Store-এর জন্য AAB বানান:
+
+```bash
+flutter build appbundle --release --dart-define=ILMA_SERVER=https://আপনার-ডোমেইন
+```
+
+AAB তৈরি হবে এখানে: `app/build/app/outputs/bundle/release/app-release.aab`
+
+**সাবধান:**
+- `key.properties` আর `.jks` ফাইল কখনো Git-এ দেবেন না (`.gitignore` এগুলো আটকায়)।
+- Key-এর একটা কপি Google Drive বা pen drive-এ রাখুন। Key হারালে Play Store-এ app আপডেট দিতে Google-এর কাছে নতুন key চাইতে হয়।
+- Play Console-এ **Play App Signing** চালু রাখুন। তখন এই key শুধু "upload key", আর হারালে Google-এর কাছে reset করা যায়।
 
 ---
 
