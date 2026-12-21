@@ -61,3 +61,29 @@ def test_old_checkpoints_exit_1(make_config, write_rows, capsys):
     assert main(["sft", "--config", cfg]) == 0
     assert main(["sft", "--config", cfg]) == 1
     assert "--resume" in capsys.readouterr().err
+
+
+def test_execute_without_docker_exits_1(make_config, write_rows, monkeypatch, capsys):
+    from finetune.sandbox import backend
+    monkeypatch.setattr(backend, "docker_available", lambda: "no docker")
+    write_rows("sample/samples.jsonl", [{"id": "a", "problem_id": "p", "language": "python",
+                                         "prompt": "", "response": "```python\nx=1\n```", "tests": ""}])
+    assert main(["execute", "--config", str(make_config("sandbox: {backend: docker}"))]) == 1
+    assert "docker is not available: no docker" in capsys.readouterr().err
+
+
+def test_execute_local_runs(make_config, write_rows, monkeypatch, capsys):
+    monkeypatch.setenv("ILMA_UNSAFE_LOCAL_SANDBOX", "1")
+    write_rows("sample/samples.jsonl", [{"id": "a", "problem_id": "p", "language": "python",
+                                         "prompt": "", "response": "```python\nx=1\n```", "tests": "assert x == 1"}])
+    assert main(["execute", "--config", str(make_config("sandbox: {backend: local}"))]) == 0
+    out = capsys.readouterr().out
+    assert "python" in out and "report.md" in out
+
+
+def test_execute_local_without_env_exits_1(make_config, write_rows, monkeypatch, capsys):
+    monkeypatch.delenv("ILMA_UNSAFE_LOCAL_SANDBOX", raising=False)
+    write_rows("sample/samples.jsonl", [{"id": "a", "problem_id": "p", "language": "python",
+                                         "prompt": "", "response": "", "tests": ""}])
+    assert main(["execute", "--config", str(make_config("sandbox: {backend: local}"))]) == 1
+    assert "tests only" in capsys.readouterr().err

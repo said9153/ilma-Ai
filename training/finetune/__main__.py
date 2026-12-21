@@ -35,6 +35,8 @@ def main(argv: list[str] | None = None) -> int:
         return _bangla(args.config)
     if args.stage == "sft":
         return _sft(args.config, args.resume)
+    if args.stage == "execute":
+        return _execute(args.config)
     if args.stage != "data":
         print(f"stage '{args.stage}' is not implemented yet", file=sys.stderr)
         return 2
@@ -100,6 +102,32 @@ def _sft(config: str, resume: bool) -> int:
         if key != "adapter":
             print(f"{key:>14}: {value}")
     print(f"adapter: {report.adapter}")
+    return 0
+
+
+def _execute(config: str) -> int:
+    from finetune.config import ConfigError, load_config
+    from finetune.data.pipeline import EmptyStageError
+    from finetune.execute import stage
+    from finetune.execute.stage import STATUSES
+    from finetune.sandbox import backend
+
+    try:
+        cfg = load_config(config)
+        if cfg.sandbox.backend == "docker":
+            problem = backend.docker_available()
+            if problem:
+                print(f"error: docker is not available: {problem}", file=sys.stderr)
+                return 1
+        report = stage.run_execute(cfg, stage.make_backend(cfg))
+    except (ConfigError, EmptyStageError, RuntimeError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    print(f"{'language':>12} " + " ".join(f"{s:>11}" for s in STATUSES))
+    for lang, counts in report.by_language.items():
+        print(f"{lang:>12} " + " ".join(f"{counts.get(s, 0):>11}" for s in STATUSES))
+    print(f"samples: {report.total} (already done before this run: {report.done_before})")
+    print(f"report: {cfg.work_dir / 'execute' / 'report.md'}")
     return 0
 
 
