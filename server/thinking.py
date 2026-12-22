@@ -60,6 +60,8 @@ class ThinkSplitter:
                 self._answer(out, self._thought.strip())
         else:
             self._answer(out, text)
+            if not self._answered and self._thought.strip():  # ভাবনার পরে উত্তর খালি
+                self._answer(out, self._thought.strip())
         return out
 
     def _think(self, out, text):

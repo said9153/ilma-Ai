@@ -57,14 +57,17 @@ def test_web_streams_status_sources_then_answer(client, fake_ollama, monkeypatch
     fake_ollama.plan_reply = '{"query": "react 20 hooks", "packages": []}'
     ev = events(post(client, "react-er notun version?", web=True))
     assert ev[0]["model"] == "Ilma Spark"
-    assert ev[1] == {"status": {"kind": "search", "text": "react 20 hooks"}}
-    assert ev[2] == {"status": {"kind": "read", "text": "a.com"}}
-    assert ev[3] == {"sources": [{"n": 1, "title": "A", "url": "https://a.com/"},
+    assert ev[1]["status"]["kind"] == "plan"  # পরিকল্পনার আগেই কিছু দেখায়
+    assert ev[2] == {"status": {"kind": "search", "text": "react 20 hooks"}}
+    assert ev[3] == {"status": {"kind": "read", "text": "a.com"}}
+    assert ev[4] == {"sources": [{"n": 1, "title": "A", "url": "https://a.com/"},
                                  {"n": 2, "title": "B", "url": "https://b.com/"}]}
-    assert ev[4:] == [{"delta": "Hi"}, {"done": True}]
+    assert ev[5:] == [{"delta": "Hi"}, {"done": True}]
     msgs = fake_ollama.last_chat["messages"]
-    assert msgs[-1] == {"role": "user", "content": "react-er notun version?"}
-    assert msgs[-2]["role"] == "system" and "[1]" in msgs[-2]["content"] and "alpha" in msgs[-2]["content"]
+    assert [m["role"] for m in msgs] == ["system", "user"]  # web-এর লেখা system-এ না
+    assert msgs[-1]["content"].endswith("react-er notun version?")
+    assert "[1]" in msgs[-1]["content"] and "alpha" in msgs[-1]["content"]
+    assert main.PLAN_TIMEOUT <= 15
     plan = fake_ollama.requests[0]
     assert plan["stream"] is False and plan["options"]["temperature"] == 0
 
@@ -98,8 +101,9 @@ def test_old_history_with_markers_ok(client, fake_ollama, monkeypatch):
     r = post(client, "q2", history=hist, web=True)
     assert r.status_code == 200
     msgs = fake_ollama.last_chat["messages"]
-    assert sum(m["role"] == "system" for m in msgs) == 2
-    assert [m["content"] for m in msgs if m["role"] != "system"] == ["q1", "see [1]", "q2"]
+    assert sum(m["role"] == "system" for m in msgs) == 1
+    contents = [m["content"] for m in msgs if m["role"] != "system"]
+    assert contents[:2] == ["q1", "see [1]"] and contents[2].endswith("q2") and "alpha" in contents[2]
 
 
 def test_models_reports_web_enabled(client, monkeypatch):
@@ -107,3 +111,14 @@ def test_models_reports_web_enabled(client, monkeypatch):
     assert client.get("/api/models").json()["web_enabled"] is False
     monkeypatch.setattr(main, "SEARXNG_URL", "http://searx:8080")
     assert client.get("/api/models").json()["web_enabled"] is True
+
+
+def test_thinking_model_gets_explicit_think_flags(client, fake_ollama, monkeypatch):
+    main._thinking_cache.clear()
+    monkeypatch.setattr(main, "SEARXNG_URL", "http://searx:8080")
+    monkeypatch.setattr(rs, "research", fake_research([rs.Source(1, "A", "https://a.com/", "alpha")]))
+    fake_ollama.capabilities = ["completion", "thinking"]
+    post(client, web=True)  # Think বন্ধ
+    assert fake_ollama.last_chat["think"] is False
+    plan = [r for r in fake_ollama.requests if r.get("stream") is False][-1]
+    assert plan["think"] is False

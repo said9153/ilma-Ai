@@ -58,6 +58,7 @@ PLANS_ENABLED = os.getenv("PLANS_ENABLED", "0") in ("1", "true", "yes")
 NUM_CTX = int(os.getenv("NUM_CTX", "8192"))
 # নিজের সার্ভারের SearXNG (docker-compose-এ); খালি হলে web search বন্ধ
 SEARXNG_URL = os.getenv("SEARXNG_URL", "").rstrip("/")
+PLAN_TIMEOUT = 15  # web search-এর পরিকল্পনা এর বেশি নিলে প্রশ্নটাই query
 WEB_DIR = Path(os.getenv("WEB_DIR", Path(__file__).resolve().parent.parent / "web"))
 
 # মডেল একবারে কতটা কথা মনে রাখবে (পুরনো কথা এর বেশি হলে কেটে দেওয়া হয়)
@@ -357,7 +358,8 @@ async def chat(req: ChatRequest, request: Request):
     if status != "ready":
         raise HTTPException(503, f"{model.name}: {detail}")
 
-    native_think = req.think and await supports_thinking(model.base)
+    can_think = await supports_thinking(model.base) if req.think or req.web else False
+    native_think = req.think and can_think
     history = trim_history(req.messages)
     payload = {
         "model": model.base,
@@ -366,13 +368,13 @@ async def chat(req: ChatRequest, request: Request):
         "messages": [{"role": "system", "content": system_prompt(model, req.mode, req.think and not native_think)}]
         + history,
     }
-    if native_think:
-        payload["think"] = True
+    if can_think:  # thinking মডেলকে সবসময় স্পষ্ট বলা, যাতে Think বন্ধ থাকলে না ভাবে
+        payload["think"] = req.think
 
     async def stream():
         yield _line({"model": model.name, "mode": req.mode})
         if req.web:
-            async for line in web_research(model, history, payload):
+            async for line in web_research(model, history, payload, can_think):
                 yield line
         splitter = ThinkSplitter() if req.think and not native_think else None
         try:
@@ -414,22 +416,26 @@ async def chat(req: ChatRequest, request: Request):
     )
 
 
-async def web_research(model: IlmaModel, history: list[dict], payload: dict):
-    """উত্তরের আগে একবার web research: অগ্রগতি আর উৎসের লাইন দেয়, আর payload-এ
-    শেষ প্রশ্নের ঠিক আগে উৎসগুলো একটা system বার্তা হিসেবে বসায়। কখনো error দেয় না।"""
+async def web_research(model: IlmaModel, history: list[dict], payload: dict, can_think: bool = False):
+    """উত্তরের আগে একবার web research: অগ্রগতি আর উৎসের লাইন দেয়, আর উৎসগুলো শেষ প্রশ্নের
+    সাথে জুড়ে দেয় (system বার্তায় না, যাতে web-এর লেখা বেশি ক্ষমতা না পায়)। কখনো error দেয় না।"""
     if not SEARXNG_URL:
         yield _line({"status": {"kind": "note", "text": "web search বন্ধ (সার্ভারে SEARXNG_URL নেই)"}})
         return
+    yield _line({"status": {"kind": "plan", "text": "প্রশ্ন বুঝে খোঁজার পরিকল্পনা করছি"}})
     question = history[-1]["content"]
     query, packages = question[:200], []
+    plan = {
+        "model": model.base, "stream": False, "format": "json",
+        "options": {"temperature": 0, "num_predict": 120},
+        "messages": [{"role": "system", "content": _PLAN_PROMPT},
+                     {"role": "user", "content": question[:2000]}],
+    }
+    if can_think:
+        plan["think"] = False
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(30, connect=10)) as client:
-            r = await client.post(f"{OLLAMA_URL}/api/chat", json={
-                "model": model.base, "stream": False, "format": "json",
-                "options": {"temperature": 0, "num_predict": 120},
-                "messages": [{"role": "system", "content": _PLAN_PROMPT},
-                             {"role": "user", "content": question[:2000]}],
-            })
+        async with httpx.AsyncClient(timeout=httpx.Timeout(PLAN_TIMEOUT, connect=10)) as client:
+            r = await client.post(f"{OLLAMA_URL}/api/chat", json=plan)
             r.raise_for_status()
             query, packages = rs.parse_plan(r.json().get("message", {}).get("content", ""), query)
     except Exception as e:  # noqa: BLE001 — পরিকল্পনা না হলে প্রশ্নটাই query
@@ -461,7 +467,8 @@ async def web_research(model: IlmaModel, history: list[dict], payload: dict):
         yield _line({"sources": [{"n": s.n, "title": s.title, "url": s.url} for s in found.sources]})
     if found.sources or found.packages:
         context = rs.context_message(found, time.strftime("%Y-%m-%d"))
-        payload["messages"].insert(len(payload["messages"]) - 1, {"role": "system", "content": context})
+        last = payload["messages"][-1]
+        payload["messages"][-1] = {**last, "content": f"{context}\n\nMy question: {last['content']}"}
 
 
 def _line(obj: dict) -> str:

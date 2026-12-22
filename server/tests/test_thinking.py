@@ -40,3 +40,8 @@ def test_leading_whitespace_before_think_ok():
 def test_answer_streams_before_end():
     s = ThinkSplitter()
     assert s.feed("<think>t</think>ab") == [("thinking", "t"), ("delta", "ab")]
+
+
+def test_closed_think_with_no_answer_uses_thought():
+    _, answer, _ = run("<think>plan it</think>", "  ")
+    assert answer == "plan it"

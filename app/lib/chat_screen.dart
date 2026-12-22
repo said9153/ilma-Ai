@@ -115,7 +115,8 @@ class _ChatScreenState extends State<ChatScreen> {
             case ModelEvent(:final name):
               reply.model = name;
             case StatusEvent(:final kind, :final text):
-              final icon = {'search': '🔎', 'read': '📄'}[kind] ?? 'ℹ️';
+              final icon =
+                  {'plan': '🧭', 'search': '🔎', 'read': '📄'}[kind] ?? 'ℹ️';
               reply.status = '$icon $text';
             case SourcesEvent(:final sources):
               reply.sources = sources;

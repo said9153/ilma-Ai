@@ -30,8 +30,9 @@ export function linkCitations(html, sources) {
 export function renderSources(sources) {
   if (!sources?.length) return "";
   const items = sources.map((s) => {
-    const url = safeUrl(s.url);
-    const host = url ? new URL(url).hostname : "";
+    let url = safeUrl(s.url);
+    let host = "";
+    try { host = url ? new URL(url).hostname : ""; } catch { url = null; }
     const title = esc(s.title || host);
     return url
       ? `<li><span class="n">${s.n}</span><a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${title}</a><span class="host">${esc(host)}</span></li>`
@@ -40,7 +41,7 @@ export function renderSources(sources) {
   return `<div class="sources"><div class="sources-head">Sources</div><ol>${items.join("")}</ol></div>`;
 }
 
-const STATUS_ICON = { search: "🔎", read: "📄", note: "ℹ️" };
+const STATUS_ICON = { plan: "🧭", search: "🔎", read: "📄", note: "ℹ️" };
 
 // উত্তরের আগে (অগ্রগতি, ভাবনা) আর পরে (উৎস) কী দেখাবে
 export function renderExtras(reply, streaming) {

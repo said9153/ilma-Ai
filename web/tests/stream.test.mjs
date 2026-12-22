@@ -63,3 +63,8 @@ test("thinking box is open while the answer has not started", () => {
   assert.doesNotMatch(done.before, /open>/);
   assert.doesNotMatch(done.before, /class="status"/);
 });
+
+test("a malformed source url does not break rendering", () => {
+  const html = renderSources([{ n: 1, title: "x", url: "https://bad host/" }]);
+  assert.match(html, /<li>/);
+});
