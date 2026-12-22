@@ -352,6 +352,20 @@ spark.yaml-এর তুলনায় যা কম:
 - ভাষা কম: python, c, c++, javascript, java, go, ruby, php, perl, shell (TypeScript, C#, Rust, Swift, Dart, R, Julia বাদ)।
 - T4-এ vLLM-এর LoRA কাজ না করলে (sample বা eval-এর log-এ দেখা যাবে) সেই ধাপের config-এ `engine: hf` দিয়ে আবার চালান।
 
+## Google Colab-এ ফ্রি রান
+
+Kaggle না চললে [finetune/colab/ilma_colab.ipynb](colab/ilma_colab.ipynb) আর `configs/colab.yaml`। সরাসরি খুলতে:
+
+```
+https://colab.research.google.com/github/said9153/ilma-Ai/blob/claude/vigilant-heisenberg-ykjtir/training/finetune/colab/ilma_colab.ipynb
+```
+
+- **Runtime → Change runtime type → T4 GPU**, বাঁদিকের 🔑 Secrets-এ `HF_TOKEN` (Notebook access চালু)।
+- `PART` 1, 2, 3 বসিয়ে প্রতিবার **Runtime → Run all**। Google Drive-এর অনুমতি দিন; কাজ থাকে `MyDrive/ilma-run`-এ (১০ GB খালি রাখুন)।
+- tab খোলা রাখতে হয়। কেটে গেলে Reconnect করে আবার Run all: শেষ হওয়া ধাপ (`colab_done.txt`) বাদ যায়, sft/dpo checkpoint থেকে চলে।
+- Kaggle-এর সাথে পার্থক্য: GPU একটা, তাই সাহায্যকারী মডেল `Qwen2.5-Coder-7B-Instruct-AWQ` (৪-bit); sandbox workers 2। বাকি সীমা Kaggle-এর মতোই।
+- ফ্রি Colab-এ দিনে GPU সময় সীমিত, আর কখন কাটবে বলা যায় না; সময় শেষ হলে পরদিন একই `PART` আবার চালান।
+
 ## Test
 
 GPU বা ইন্টারনেট ছাড়াই চলে:
