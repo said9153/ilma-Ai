@@ -147,8 +147,9 @@ _THINK_PROMPT = """
 
 Before answering, think step by step inside <think>...</think> (this part is shown to the user as your reasoning). Close the tag, then write the final answer."""
 
-_PLAN_PROMPT = """You plan a web search for a coding assistant. Read the user's question and reply with JSON only:
-{"query": "<a short web search query in English>", "packages": [{"registry": "pypi" | "npm" | "crates", "name": "<package name>"}]}
+_PLAN_PROMPT = """You plan a web search for a coding assistant. Read the user's message and reply with JSON only:
+{"search": true | false, "query": "<a short web search query in English>", "packages": [{"registry": "pypi" | "npm" | "crates", "name": "<package name>"}]}
+Set "search" to false when the message is a greeting, small talk, a request about how to talk (for example "talk to me in Bangla"), or anything that needs no new facts from the web. The message may be in Bengali, Banglish or English.
 List up to 3 packages only when the question is about a specific Python, JavaScript or Rust library; otherwise use an empty list."""
 
 
@@ -440,6 +441,9 @@ async def web_research(model: IlmaModel, history: list[dict], payload: dict, can
             query, packages = rs.parse_plan(r.json().get("message", {}).get("content", ""), query)
     except Exception as e:  # noqa: BLE001 — পরিকল্পনা না হলে প্রশ্নটাই query
         log.warning("web plan failed: %s", e)
+    if query is None:  # সাধারণ কথা: web লাগবে না
+        yield _line({"status": {"kind": "note", "text": "এই প্রশ্নে web লাগেনি"}})
+        return
 
     queue: asyncio.Queue = asyncio.Queue()
 

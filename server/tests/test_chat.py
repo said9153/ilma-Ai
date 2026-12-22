@@ -122,3 +122,19 @@ def test_thinking_model_gets_explicit_think_flags(client, fake_ollama, monkeypat
     assert fake_ollama.last_chat["think"] is False
     plan = [r for r in fake_ollama.requests if r.get("stream") is False][-1]
     assert plan["think"] is False
+
+
+def test_web_skips_search_for_casual_chat(client, fake_ollama, monkeypatch):
+    monkeypatch.setattr(main, "SEARXNG_URL", "http://searx:8080")
+    called = []
+
+    async def research(*a, **k):
+        called.append(1)
+        return rs.Research("q", [], [], [])
+    monkeypatch.setattr(rs, "research", research)
+    fake_ollama.plan_reply = '{"search": false, "query": "", "packages": []}'
+    ev = events(post(client, "tahole amar sathe bangla te kotha bolun", web=True))
+    assert called == []
+    assert not any("sources" in e for e in ev)
+    assert fake_ollama.last_chat["messages"][-1]["content"] == "tahole amar sathe bangla te kotha bolun"
+    assert ev[-2:] == [{"delta": "Hi"}, {"done": True}]

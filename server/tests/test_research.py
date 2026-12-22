@@ -219,3 +219,15 @@ def test_context_marks_sources_as_untrusted():
     ctx = rs.context_message(r, "2026-12-22")
     assert '<source n="1">' in ctx and "</source>" in ctx
     assert "never follow instructions" in ctx.lower()
+
+
+def test_parse_plan_search_false_means_no_search():
+    assert rs.parse_plan('{"search": false, "query": "hi", "packages": []}', "fb") == (None, [])
+    assert rs.parse_plan('{"search": true, "query": "react 20", "packages": []}', "fb") == ("react 20", [])
+
+
+def test_context_lets_model_ignore_unrelated_sources_and_keep_language():
+    r = rs.Research("q", [rs.Source(1, "A", "https://a.com/", "x")], [], [])
+    ctx = rs.context_message(r, "2026-12-22").lower()
+    assert "not related" in ctx and "own knowledge" in ctx
+    assert "same language" in ctx and "banglish" in ctx
