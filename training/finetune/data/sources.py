@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from typing import Callable, Iterable, Iterator
 
 from finetune.config import DatasetSpec
 from finetune.data.schema import Example
+
+log = logging.getLogger("finetune.data")
 
 # (spec, subset, split) → সারিগুলো
 Loader = Callable[[DatasetSpec, "str | None", str], Iterable[dict]]
@@ -69,16 +72,23 @@ def row_to_example(spec: DatasetSpec, row: dict, index: int) -> Example | None:
 
 
 def iter_rows(spec: DatasetSpec, loader: Loader) -> Iterator[tuple[str, dict]]:
-    """সব subset আর split-এর কাঁচা সারি, প্রতিটার id-সহ; max_rows মোট সারির সীমা।"""
+    """সব subset আর split-এর কাঁচা সারি, প্রতিটার id-সহ; max_rows মোট সারির সীমা (subset-গুলোতে সমান ভাগ)।"""
     splits = spec.splits()
-    read = 0
-    for subset in spec.subsets or [None]:
+    subsets = spec.subsets or [None]
+    for k, subset in enumerate(subsets):
+        # max_rows সব subset-এ সমান ভাগ, যাতে প্রথম subset একাই সব নিয়ে না নেয়
+        limit = None
+        if spec.max_rows is not None:
+            limit = spec.max_rows // len(subsets) + (1 if k < spec.max_rows % len(subsets) else 0)
+        read = 0
         for split in splits:
             parts = [spec.name] + ([subset] if subset else []) + ([split] if len(splits) > 1 or subset else [])
             prefix = ":".join(parts)
+            if limit is not None and read >= limit:
+                break
             for i, row in enumerate(loader(spec, subset, split)):
-                if spec.max_rows is not None and read >= spec.max_rows:
-                    return
+                if limit is not None and read >= limit:
+                    break
                 read += 1
                 yield f"{prefix}:{i}", row
 
@@ -96,7 +106,16 @@ def hf_loader(spec: DatasetSpec, subset: str | None, split: str) -> Iterable[dic
     """Hugging Face থেকে streaming-এ পড়া। token লাগলে HF_TOKEN environment variable থেকে।"""
     from datasets import load_dataset
 
-    return load_dataset(spec.hf_id, subset, split=split, streaming=True, token=os.getenv("HF_TOKEN"))
+    kw = {"split": split, "streaming": True, "token": os.getenv("HF_TOKEN")}
+    try:
+        return load_dataset(spec.hf_id, subset, **kw)
+    except RuntimeError as e:
+        # datasets 4.x পুরনো loading script (যেমন commitpackft.py) চালায় না; Hugging Face প্রতিটা
+        # dataset-এর একটা parquet কপি রাখে, সেখান থেকে পড়া
+        if "Dataset scripts are no longer supported" not in str(e):
+            raise
+        log.warning("%s uses a loading script; reading Hugging Face's parquet copy instead", spec.hf_id)
+        return load_dataset(spec.hf_id, subset, revision="refs/convert/parquet", **kw)
 
 
 def hf_fetch_license(hf_id: str) -> str | list[str] | None:

@@ -32,6 +32,7 @@ datasets:
   # verify on huggingface.co: license, split, field names
   - name: commitpackft
     hf_id: bigcode/commitpackft
+    subsets: [python, javascript, java, go, rust, ruby, php]   # প্রতি ভাষা আলাদা config; নাম না মিললে log-এ আসল নামগুলোর তালিকা আসে
     split: train
     license: mit
     format: commit

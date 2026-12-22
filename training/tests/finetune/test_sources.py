@@ -69,3 +69,62 @@ def test_text_format_for_eval_prompts():
 
 def test_whitespace_question_is_malformed():
     assert row_to_example(INSTR, {"q": "   ", "a": "answer"}, 0) is None
+
+
+def test_hf_loader_falls_back_to_parquet_for_script_datasets(monkeypatch):
+    # datasets 4.x আর loading script চালায় না; Hugging Face-এর parquet কপি থেকে পড়া
+    import sys
+    import types
+
+    from finetune.config import DatasetSpec
+    from finetune.data.sources import hf_loader
+    calls = []
+
+    def load_dataset(path, name=None, **kw):
+        calls.append(kw.get("revision"))
+        if kw.get("revision") is None:
+            raise RuntimeError("Dataset scripts are no longer supported, but found commitpackft.py")
+        return [{"ok": 1}]
+
+    monkeypatch.setitem(sys.modules, "datasets", types.SimpleNamespace(load_dataset=load_dataset))
+    spec = DatasetSpec(name="c", hf_id="bigcode/commitpackft", split="train", license="mit", format="commit")
+    assert list(hf_loader(spec, "python", "train")) == [{"ok": 1}]
+    assert calls == [None, "refs/convert/parquet"]
+
+
+def test_hf_loader_other_errors_still_raise(monkeypatch):
+    import sys
+    import types
+
+    import pytest
+
+    from finetune.config import DatasetSpec
+    from finetune.data.sources import hf_loader
+
+    def load_dataset(path, name=None, **kw):
+        raise RuntimeError("something else")
+
+    monkeypatch.setitem(sys.modules, "datasets", types.SimpleNamespace(load_dataset=load_dataset))
+    spec = DatasetSpec(name="c", hf_id="o/d", split="train", license="mit", format="instruction")
+    with pytest.raises(RuntimeError, match="something else"):
+        hf_loader(spec, None, "train")
+
+
+def test_max_rows_is_shared_across_subsets():
+    from finetune.config import DatasetSpec
+    from finetune.data.sources import iter_rows
+    spec = DatasetSpec(name="d", hf_id="o/d", split="train", license="mit", format="instruction",
+                       subsets=["a", "b", "c"], max_rows=7)
+    rows = list(iter_rows(spec, lambda s, subset, split: ({"s": subset} for _ in range(10))))
+    got = [r["s"] for _, r in rows]
+    assert len(got) == 7 and got.count("a") == 3 and got.count("b") == 2 and got.count("c") == 2
+
+
+def test_free_gpu_configs_name_commitpackft_languages():
+    from pathlib import Path
+
+    from finetune.config import load_config
+    for name in ("spark", "kaggle", "colab"):
+        cfg = load_config(Path(__file__).resolve().parents[2] / "finetune" / "configs" / f"{name}.yaml")
+        commit = next(d for d in cfg.datasets if d.hf_id == "bigcode/commitpackft")
+        assert "python" in commit.subsets, name
