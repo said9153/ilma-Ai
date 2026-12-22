@@ -44,6 +44,9 @@ from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from server import research as rs
+from server.thinking import ThinkSplitter
+
 logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(message)s")
 log = logging.getLogger("ilma")
 
@@ -53,6 +56,8 @@ AUTO_PULL = os.getenv("AUTO_PULL", "1") not in ("0", "false", "no")
 # পেমেন্ট সিস্টেম চালু না হওয়া পর্যন্ত সব মডেল সবার জন্য ফ্রি, প্ল্যানের ব্যাজও লুকানো
 PLANS_ENABLED = os.getenv("PLANS_ENABLED", "0") in ("1", "true", "yes")
 NUM_CTX = int(os.getenv("NUM_CTX", "8192"))
+# নিজের সার্ভারের SearXNG (docker-compose-এ); খালি হলে web search বন্ধ
+SEARXNG_URL = os.getenv("SEARXNG_URL", "").rstrip("/")
 WEB_DIR = Path(os.getenv("WEB_DIR", Path(__file__).resolve().parent.parent / "web"))
 
 # মডেল একবারে কতটা কথা মনে রাখবে (পুরনো কথা এর বেশি হলে কেটে দেওয়া হয়)
@@ -137,9 +142,18 @@ Think through the design and edge cases step by step before writing code.
 """ + _IDENTITY
 
 
-def system_prompt(model: IlmaModel, mode: Mode = "chat") -> str:
+_THINK_PROMPT = """
+
+Before answering, think step by step inside <think>...</think> (this part is shown to the user as your reasoning). Close the tag, then write the final answer."""
+
+_PLAN_PROMPT = """You plan a web search for a coding assistant. Read the user's question and reply with JSON only:
+{"query": "<a short web search query in English>", "packages": [{"registry": "pypi" | "npm" | "crates", "name": "<package name>"}]}
+List up to 3 packages only when the question is about a specific Python, JavaScript or Rust library; otherwise use an empty list."""
+
+
+def system_prompt(model: IlmaModel, mode: Mode = "chat", think_tags: bool = False) -> str:
     template = _CODE_PROMPT if mode == "code" else _CHAT_PROMPT
-    return template.format(name=model.name)
+    return template.format(name=model.name) + (_THINK_PROMPT if think_tags else "")
 
 
 # ---------------------------------------------------------------------------
@@ -154,6 +168,22 @@ async def installed_models() -> set[str] | None:
             return {m.get("name") for m in r.json().get("models", [])}
     except Exception:
         return None
+
+
+_thinking_cache: dict[str, bool] = {}
+
+
+async def supports_thinking(base: str) -> bool:
+    """মডেলের নিজের thinking আছে কি না (যেমন Qwen3) — Ollama /api/show থেকে।"""
+    if base not in _thinking_cache:
+        try:
+            async with httpx.AsyncClient(timeout=5) as client:
+                r = await client.post(f"{OLLAMA_URL}/api/show", json={"model": base})
+                r.raise_for_status()
+                _thinking_cache[base] = "thinking" in (r.json().get("capabilities") or [])
+        except Exception:  # noqa: BLE001 — জানা না গেলে <think> ট্যাগ দিয়ে চলবে
+            return False
+    return _thinking_cache[base]
 
 
 def is_installed(base: str, installed: set[str]) -> bool:
@@ -227,6 +257,8 @@ class ChatRequest(BaseModel):
     messages: list[Message] = Field(min_length=1, max_length=200)
     model: str | None = None  # spark / flow / summit; না দিলে ডিফল্ট
     mode: Mode = "chat"       # chat অথবা code
+    web: bool = False         # উত্তরের আগে web-এ খোঁজা
+    think: bool = False       # ধাপে ধাপে ভাবনা দেখানো
 
 
 # ---------------------------------------------------------------------------
@@ -292,7 +324,8 @@ async def list_models():
             "id": m.id, "name": m.name, "tagline": m.tagline, "tier": m.tier,
             "status": status, "detail": detail,
         })
-    return {"default": DEFAULT_MODEL, "plans_enabled": PLANS_ENABLED, "models": out}
+    return {"default": DEFAULT_MODEL, "plans_enabled": PLANS_ENABLED, "web_enabled": bool(SEARXNG_URL),
+            "models": out}
 
 
 @app.get("/api/health")
@@ -324,15 +357,24 @@ async def chat(req: ChatRequest, request: Request):
     if status != "ready":
         raise HTTPException(503, f"{model.name}: {detail}")
 
+    native_think = req.think and await supports_thinking(model.base)
+    history = trim_history(req.messages)
     payload = {
         "model": model.base,
         "stream": True,
         "options": {"num_ctx": NUM_CTX},
-        "messages": [{"role": "system", "content": system_prompt(model, req.mode)}] + trim_history(req.messages),
+        "messages": [{"role": "system", "content": system_prompt(model, req.mode, req.think and not native_think)}]
+        + history,
     }
+    if native_think:
+        payload["think"] = True
 
     async def stream():
         yield _line({"model": model.name, "mode": req.mode})
+        if req.web:
+            async for line in web_research(model, history, payload):
+                yield line
+        splitter = ThinkSplitter() if req.think and not native_think else None
         try:
             timeout = httpx.Timeout(connect=10, read=300, write=30, pool=10)
             async with httpx.AsyncClient(timeout=timeout) as client:
@@ -348,11 +390,17 @@ async def chat(req: ChatRequest, request: Request):
                         if chunk.get("error"):
                             yield _line({"error": chunk["error"]})
                             return
-                        text = chunk.get("message", {}).get("content", "")
+                        msg = chunk.get("message", {})
+                        if msg.get("thinking"):
+                            yield _line({"thinking": msg["thinking"]})
+                        text = msg.get("content", "")
                         if text:
-                            yield _line({"delta": text})
+                            for kind, part in splitter.feed(text) if splitter else [("delta", text)]:
+                                yield _line({kind: part})
                         if chunk.get("done"):
                             break
+            for kind, part in splitter.flush() if splitter else []:
+                yield _line({kind: part})
             yield _line({"done": True})
         except httpx.ConnectError:
             yield _line({"error": "The model server is offline."})
@@ -364,6 +412,56 @@ async def chat(req: ChatRequest, request: Request):
         media_type="application/x-ndjson",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+async def web_research(model: IlmaModel, history: list[dict], payload: dict):
+    """উত্তরের আগে একবার web research: অগ্রগতি আর উৎসের লাইন দেয়, আর payload-এ
+    শেষ প্রশ্নের ঠিক আগে উৎসগুলো একটা system বার্তা হিসেবে বসায়। কখনো error দেয় না।"""
+    if not SEARXNG_URL:
+        yield _line({"status": {"kind": "note", "text": "web search বন্ধ (সার্ভারে SEARXNG_URL নেই)"}})
+        return
+    question = history[-1]["content"]
+    query, packages = question[:200], []
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(30, connect=10)) as client:
+            r = await client.post(f"{OLLAMA_URL}/api/chat", json={
+                "model": model.base, "stream": False, "format": "json",
+                "options": {"temperature": 0, "num_predict": 120},
+                "messages": [{"role": "system", "content": _PLAN_PROMPT},
+                             {"role": "user", "content": question[:2000]}],
+            })
+            r.raise_for_status()
+            query, packages = rs.parse_plan(r.json().get("message", {}).get("content", ""), query)
+    except Exception as e:  # noqa: BLE001 — পরিকল্পনা না হলে প্রশ্নটাই query
+        log.warning("web plan failed: %s", e)
+
+    queue: asyncio.Queue = asyncio.Queue()
+
+    async def run() -> rs.Research:
+        async with httpx.AsyncClient(timeout=10) as client:
+            return await rs.research(client, SEARXNG_URL, query, packages,
+                                     lambda kind, text: queue.put_nowait((kind, text)))
+
+    task = asyncio.create_task(run())
+    while not (task.done() and queue.empty()):
+        getter = asyncio.ensure_future(queue.get())
+        await asyncio.wait({getter, task}, return_when=asyncio.FIRST_COMPLETED)
+        if getter.done():
+            kind, text = getter.result()
+            yield _line({"status": {"kind": kind, "text": text}})
+        else:
+            getter.cancel()
+    try:
+        found = task.result()
+    except Exception as e:  # noqa: BLE001
+        log.warning("web research failed: %s", e)
+        yield _line({"status": {"kind": "note", "text": "web পাওয়া যায়নি"}})
+        return
+    if found.sources:
+        yield _line({"sources": [{"n": s.n, "title": s.title, "url": s.url} for s in found.sources]})
+    if found.sources or found.packages:
+        context = rs.context_message(found, time.strftime("%Y-%m-%d"))
+        payload["messages"].insert(len(payload["messages"]) - 1, {"role": "system", "content": context})
 
 
 def _line(obj: dict) -> str:
