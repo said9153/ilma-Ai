@@ -105,11 +105,26 @@ class _ChatScreenState extends State<ChatScreen> {
         history,
         model: app.selectedModel,
         mode: chat.mode,
-        onModel: (name) => setState(() => reply.model = name),
+        web: app.useWeb && app.webEnabled,
+        think: app.useThink,
       );
-      await for (final delta in stream) {
+      await for (final ev in stream) {
         if (!mounted) return;
-        setState(() => reply.content += delta);
+        setState(() {
+          switch (ev) {
+            case ModelEvent(:final name):
+              reply.model = name;
+            case StatusEvent(:final kind, :final text):
+              final icon = {'search': '🔎', 'read': '📄'}[kind] ?? 'ℹ️';
+              reply.status = '$icon $text';
+            case SourcesEvent(:final sources):
+              reply.sources = sources;
+            case ThinkingEvent(:final text):
+              reply.thinking = (reply.thinking ?? '') + text;
+            case DeltaEvent(:final text):
+              reply.content += text;
+          }
+        });
         _scrollDown();
       }
     } on IlmaException catch (e) {
@@ -120,6 +135,7 @@ class _ChatScreenState extends State<ChatScreen> {
         reply.content += '\n\n⚠️ ${e.message}';
       }
     } finally {
+      reply.status = null;
       if (reply.content.isEmpty) {
         reply.content = '(Stopped)';
         reply.error = true;
@@ -313,10 +329,60 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  Widget _tool(CzColors c, String label, bool on, ValueChanged<bool> onTap) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: Semantics(
+        button: true,
+        toggled: on,
+        child: GestureDetector(
+          onTap: () => onTap(!on),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: on ? c.accent.withAlpha(40) : c.panel2,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: on ? c.accent : c.border),
+            ),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 13,
+                color: on ? c.accentText : c.muted,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _composer(CzColors c) {
     final canSend = _input.text.trim().isNotEmpty;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8, left: 4),
+            child: Row(
+              children: [
+                if (app.webEnabled) _tool(c, '🌐 Web', app.useWeb, app.setWeb),
+                _tool(c, '🧠 Think', app.useThink, app.setThink),
+              ],
+            ),
+          ),
+          _composerBox(c, canSend),
+        ],
+      ),
+    );
+  }
+
+  Widget _composerBox(CzColors c, bool canSend) {
+    return SizedBox(
+      width: double.infinity,
       child: Container(
         decoration: BoxDecoration(
           color: c.panel2,

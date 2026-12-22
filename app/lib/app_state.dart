@@ -26,6 +26,9 @@ class AppState extends ChangeNotifier {
   List<ModelInfo> models = [];
   String? selectedModel;
   bool plansEnabled = false;
+  bool webEnabled = false; // সার্ভারে web search আছে কি না
+  bool useWeb = false; // 🌐 বোতাম চালু
+  bool useThink = false; // 🧠 বোতাম চালু
   HealthStatus? health;
   AppTab tab = AppTab.home;
   Timer? _timer;
@@ -40,6 +43,8 @@ class AppState extends ChangeNotifier {
     theme = themeFromName(store.theme);
     name = store.name;
     selectedModel = store.model;
+    useWeb = store.web;
+    useThink = store.think;
     refresh();
     _timer = Timer.periodic(const Duration(seconds: 30), (_) => refresh());
   }
@@ -60,6 +65,7 @@ class AppState extends ChangeNotifier {
     if (list != null) {
       models = list.models;
       plansEnabled = list.plansEnabled;
+      webEnabled = list.webEnabled;
       final chosen = models.where((m) => m.id == selectedModel).firstOrNull;
       if (chosen == null || chosen.status == 'off') {
         selectedModel = list.defaultId;
@@ -79,6 +85,18 @@ class AppState extends ChangeNotifier {
 
   ModelInfo? get currentModel =>
       models.where((m) => m.id == selectedModel).firstOrNull;
+
+  void setWeb(bool on) {
+    useWeb = on;
+    store.setWeb(on);
+    notifyListeners();
+  }
+
+  void setThink(bool on) {
+    useThink = on;
+    store.setThink(on);
+    notifyListeners();
+  }
 
   void selectModel(String id) {
     selectedModel = id;

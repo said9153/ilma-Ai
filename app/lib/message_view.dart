@@ -45,7 +45,8 @@ class MessageView extends StatelessWidget {
       );
     }
 
-    final text = message.content.isEmpty && streaming ? '▋' : message.content;
+    final waiting = message.content.isEmpty && streaming;
+    final text = waiting && message.status == null ? '▋' : message.content;
     return Padding(
       padding: const EdgeInsets.only(bottom: 20),
       child: Column(
@@ -59,6 +60,16 @@ class MessageView extends StatelessWidget {
                 style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
               ),
             ),
+          if (waiting && message.status != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                message.status!,
+                style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+              ),
+            ),
+          if (message.thinking != null && message.thinking!.isNotEmpty)
+            _ThinkingBox(text: message.thinking!, open: waiting),
           ..._parts(text).map((p) {
             if (p.isCode) return _CodeBlock(code: p.text, lang: p.lang);
             return Padding(
@@ -72,6 +83,139 @@ class MessageView extends StatelessWidget {
               ),
             );
           }),
+          if (message.sources.isNotEmpty) _Sources(sources: message.sources),
+        ],
+      ),
+    );
+  }
+}
+
+/// 🧠 ভাঁজ-করা ভাবনা; উত্তর আসার আগে খোলা থাকে।
+class _ThinkingBox extends StatefulWidget {
+  const _ThinkingBox({required this.text, required this.open});
+
+  final String text;
+  final bool open;
+
+  @override
+  State<_ThinkingBox> createState() => _ThinkingBoxState();
+}
+
+class _ThinkingBoxState extends State<_ThinkingBox> {
+  bool? _userOpen; // ব্যবহারকারী নিজে খুললে/বন্ধ করলে সেটাই থাকে
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.cz;
+    final open = _userOpen ?? widget.open;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: c.panel2,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: c.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => setState(() => _userOpen = !open),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(
+                children: [
+                  Icon(
+                    open ? Icons.expand_more : Icons.chevron_right,
+                    size: 18,
+                    color: c.muted,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    '🧠 Thinking',
+                    style: TextStyle(fontSize: 13, color: c.muted),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (open)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+              child: SelectableText(
+                widget.text,
+                style: TextStyle(fontSize: 13, height: 1.5, color: c.muted),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 🌐 উত্তরের উৎস; চাপলে link কপি হয়।
+class _Sources extends StatelessWidget {
+  const _Sources({required this.sources});
+
+  final List<SourceRef> sources;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.cz;
+    return Container(
+      margin: const EdgeInsets.only(top: 4),
+      padding: const EdgeInsets.only(top: 8),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: c.border)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Sources',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: c.muted,
+            ),
+          ),
+          const SizedBox(height: 4),
+          for (final s in sources)
+            InkWell(
+              onTap: () {
+                Clipboard.setData(ClipboardData(text: s.url));
+                ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                  const SnackBar(content: Text('Link কপি হয়েছে')),
+                );
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    Text(
+                      '${s.n}',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: c.accent,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        s.title.isEmpty ? s.host : s.title,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 13, color: c.text),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      s.host,
+                      style: TextStyle(fontSize: 12, color: c.muted),
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );

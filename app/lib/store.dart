@@ -57,6 +57,8 @@ class Store {
   static const _modeKey = 'codyzen.mode';
   static const _themeKey = 'codyzen.theme';
   static const _nameKey = 'codyzen.name';
+  static const _webKey = 'codyzen.web';
+  static const _thinkKey = 'codyzen.think';
 
   late SharedPreferences _prefs;
 
@@ -74,6 +76,12 @@ class Store {
 
   String? get theme => _prefs.getString(_themeKey);
   Future<void> setTheme(String t) => _prefs.setString(_themeKey, t);
+
+  bool get web => _prefs.getBool(_webKey) ?? false;
+  Future<void> setWeb(bool on) => _prefs.setBool(_webKey, on);
+
+  bool get think => _prefs.getBool(_thinkKey) ?? false;
+  Future<void> setThink(bool on) => _prefs.setBool(_thinkKey, on);
 
   String get name => _prefs.getString(_nameKey) ?? '';
   Future<void> setName(String n) => _prefs.setString(_nameKey, n.trim());
