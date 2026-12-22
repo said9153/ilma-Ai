@@ -45,9 +45,8 @@ def main(argv: list[str] | None = None) -> int:
         return _dpo(args.config, args.resume)
     if args.stage == "eval":
         return _eval(args.config)
-    if args.stage != "data":
-        print(f"stage '{args.stage}' is not implemented yet", file=sys.stderr)
-        return 2
+    if args.stage == "export":
+        return _export(args.config)
 
     from finetune.config import ConfigError, load_config
     from finetune.data import pipeline
@@ -300,6 +299,36 @@ def _eval(config: str) -> int:
         print(f"  - {reason}")
     print(f"report: {cfg.work_dir / 'eval' / 'report.md'}")
     return 0 if result.passed else 3
+
+
+def _export(config: str) -> int:
+    import subprocess
+
+    from finetune.config import ConfigError, load_config
+    from finetune.export.build import ExportError
+    from finetune.export.gate import GateError
+
+    try:
+        cfg = load_config(config)
+        from finetune.export.stage import run_export
+        report = run_export(cfg)
+    except GateError as e:
+        print(f"error: {e}", file=sys.stderr)
+        print(f"see {cfg.work_dir / 'eval' / 'report.md'}", file=sys.stderr)
+        return 3
+    except ImportError as e:
+        print(f"error: training libraries missing: pip install -r finetune/requirements-train.txt ({e})",
+              file=sys.stderr)
+        return 1
+    except (ConfigError, ExportError, subprocess.CalledProcessError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    print(f"model: {report.model_name} (from {report.final_model})")
+    print(f"gguf: {report.gguf} ({report.size_bytes / 1e9:.2f} GB)\nsha256: {report.sha256}")
+    if not report.created:
+        print(f"ollama not run here: cd {report.gguf.parent} && ollama create {report.model_name} -f Modelfile")
+    print(f"report: {report.gguf.parent / 'report.md'}")
+    return 0
 
 
 def _bench_languages(spec) -> list[str]:

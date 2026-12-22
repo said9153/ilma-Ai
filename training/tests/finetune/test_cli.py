@@ -5,11 +5,6 @@ from finetune.__main__ import main
 TINY = "finetune/configs/tiny.yaml"
 
 
-def test_unimplemented_stage_exits_2(capsys):
-    assert main(["export", "--config", TINY]) == 2
-    assert "stage 'export' is not implemented yet" in capsys.readouterr().err
-
-
 def test_unknown_stage_errors():
     with pytest.raises(SystemExit) as e:
         main(["fly", "--config", TINY])
@@ -200,3 +195,31 @@ def test_eval_cli_without_docker_exits_1(make_config, tiny_adapter, monkeypatch,
     monkeypatch.setattr(backend, "docker_available", lambda: "no docker")
     assert main(["eval", "--config", str(make_config("sandbox: {backend: docker}\neval: {engine: hf, benchmarks: []}"))]) == 1
     assert "docker is not available: no docker" in capsys.readouterr().err
+
+
+def test_export_cli_gate_failed_exits_3(make_config, capsys):
+    from finetune.config import load_config
+
+    from .test_export_gate import adapter, write_gate
+    path = make_config()
+    cfg = load_config(path)
+    adapter(cfg)
+    write_gate(cfg, passed=False, reasons=["he/python: dropped 5.0 points"])
+    assert main(["export", "--config", str(path)]) == 3
+    err = capsys.readouterr().err
+    assert "release gate failed: he/python" in err and "eval/report.md" in err
+
+
+def test_export_cli_without_llama_cpp_exits_1(make_config, monkeypatch, capsys):
+    pytest.importorskip("peft")
+    from finetune.config import load_config
+
+    from .test_export_gate import write_gate
+    from .test_export_stage import tiny_adapter
+    monkeypatch.delenv("LLAMA_CPP_DIR", raising=False)
+    path = make_config()
+    cfg = load_config(path)
+    tiny_adapter(cfg)
+    write_gate(cfg)
+    assert main(["export", "--config", str(path)]) == 1
+    assert "LLAMA_CPP_DIR" in capsys.readouterr().err

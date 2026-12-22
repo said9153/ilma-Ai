@@ -35,6 +35,7 @@ problems:
     - {{name: ps, hf_id: fake/ps, split: train, license: mit, format: problem, fields: {{prompt: q, tests: t, reference: r}}}}
 sample: {{engine: hf, n: 2, max_tokens: 16}}
 dpo: {{max_steps: 1, bf16: false, batch_size: 1, grad_accum: 1, max_length: 256, val_fraction: 0}}
+export: {{create: false}}
 eval:
   engine: hf
   max_tokens: 16
@@ -106,3 +107,16 @@ def test_tiny_full_run(tmp_path, monkeypatch):
     assert (work / "eval" / "gate.json").exists() and (work / "eval" / "loss.json").exists()
     md = (work / "eval" / "report.md").read_text()
     assert "| row | base | sft | dpo |" in md
+
+    # export gate মানে: random মডেলে gate সাধারণত fail, তখন কোনো GGUF হয় না
+    from finetune.export.gate import GateError
+    from finetune.export.stage import run_export
+
+    from .test_export_build import FakeRun, fake_llama
+    monkeypatch.setenv("LLAMA_CPP_DIR", str(fake_llama(tmp_path)))
+    if result.passed:
+        assert run_export(cfg, FakeRun()).gguf.exists()
+    else:
+        with pytest.raises(GateError):
+            run_export(cfg, FakeRun())
+        assert not list(work.glob("export/*.gguf"))
