@@ -1,8 +1,9 @@
 # Ilma AI — VPS-এ এক কমান্ডে চালু:  docker compose up -d
 #
-# ৩টা অংশ:
-#   ollama — মডেল চালায় (আপনার নিজের সার্ভারে, কোনো বাইরের API নেই)
-#   server — Ilma AI API + website; চালু মডেলগুলো প্রথমবার নিজেই ডাউনলোড করে
+# ৪টা অংশ:
+#   ollama  — মডেল চালায় (আপনার নিজের সার্ভারে, কোনো বাইরের API নেই)
+#   searxng — নিজের web search (🌐 Web বোতামের জন্য); কোনো API key বা টাকা লাগে না
+#   server  — Ilma AI API + website; চালু মডেলগুলো প্রথমবার নিজেই ডাউনলোড করে
 #   caddy  — HTTPS (ফ্রি SSL সার্টিফিকেট নিজে নিজে নেয়)
 
 services:
@@ -14,12 +15,20 @@ services:
     environment:
       - OLLAMA_KEEP_ALIVE=24h   # মডেল মেমোরিতে রেখে দেওয়া, যাতে প্রতিবার লোড না হয়
 
+  searxng:
+    image: searxng/searxng:latest
+    restart: unless-stopped
+    volumes:
+      - ./deploy/searxng/settings.yml:/etc/searxng/settings.yml:ro
+    environment:
+      - SEARXNG_SECRET=${SEARXNG_SECRET:-ilma-internal-search-change-me}
+
   server:
     build:
       context: .
       dockerfile: server/Dockerfile
     restart: unless-stopped
-    depends_on: [ollama]
+    depends_on: [ollama, searxng]
     environment:
       - OLLAMA_URL=http://ollama:11434
       - ILMA_ENABLED=${ILMA_ENABLED:-${CODYZEN_ENABLED:-spark}}
@@ -29,6 +38,7 @@ services:
       - RATE_LIMIT_PER_MIN=${RATE_LIMIT_PER_MIN:-20}
       - PLANS_ENABLED=${PLANS_ENABLED:-0}
       - NUM_CTX=${NUM_CTX:-8192}
+      - SEARXNG_URL=http://searxng:8080
 
   caddy:
     image: caddy:2
