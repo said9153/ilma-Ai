@@ -332,6 +332,26 @@ docker compose exec ollama ollama create ilma-spark:1.0 -f /tmp/ilma/Modelfile
 - প্রতিটা ধাপের log `<work_dir>/logs/<ধাপ>.log`-এ। কোনো ধাপ ভাঙলে ধাপের নাম আর log বলে থামে; ঠিক করে `FROM=<ধাপ>` দিয়ে আবার চালান। `TO=eval` দিলে export বাদ।
 - eval-এর gate fail করলে export-এর আগেই exit 3, `eval/report.md` দেখুন।
 
+## Kaggle-এ ফ্রি রান
+
+টাকা ছাড়া চালাতে [finetune/kaggle/ilma_kaggle.ipynb](kaggle/ilma_kaggle.ipynb) আর `configs/kaggle.yaml`। Kaggle সপ্তাহে প্রায় ৩০ ঘণ্টা ফ্রি GPU দেয় (২টা T4, প্রতিটা ১৬ GB)।
+
+1. kaggle.com-এ **Create → New Notebook → File → Import Notebook** দিয়ে `ilma_kaggle.ipynb` তুলুন (GitHub link দিয়েও হয়)।
+2. notebook-এর প্রথম লেখায় যা বলা আছে: ফোন verify, **GPU T4 x2**, **Internet On**, **Secrets**-এ `HF_TOKEN`।
+3. তিন ভাগে চালান, প্রতিবার **Save Version → Save & Run All**:
+   - `PART = 1`: data → bangla → sft
+   - `PART = 2`: problems → sample → execute → dpo (আগের version Add Input-এ)
+   - `PART = 3`: eval → export (আগের version Add Input-এ, `LLAMA_CPP_REF`-এ llama.cpp-র tag)
+4. শেষে Output-এর `ilma-run/export` থেকে `.gguf` আর `Modelfile` নামিয়ে উপরের "VPS-এ নেওয়া" ধাপ।
+
+spark.yaml-এর তুলনায় যা কম:
+- ডেটা কম (প্রতি dataset `max_rows`), sft ১ epoch, `max_length` 2048: পুরো spark রানের চেয়ে কম শিখবে।
+- T4-এ bf16 নেই, তাই `fp16: true` (sft আর dpo-তে `bf16: false, fp16: true`)।
+- বাংলা অনুবাদ আর সমস্যা বানানোয় 32B-র জায়গায় 7B: বাংলার মান একটু কম, `bangla/review.md` পড়ে দেখুন।
+- Docker নেই, তাই sandbox `local`: কোড চলে Kaggle-এর নিজের ফেলে-দেওয়া container-এ। নেটওয়ার্ক বন্ধ করা না গেলে (`unshare` না থাকলে) log-এ সতর্কতা আসে। token, key, password-এর environment variable চালানো কোড দেখতে পায় না।
+- ভাষা কম: python, c, c++, javascript, java, go, ruby, php, perl, shell (TypeScript, C#, Rust, Swift, Dart, R, Julia বাদ)।
+- T4-এ vLLM-এর LoRA কাজ না করলে (sample বা eval-এর log-এ দেখা যাবে) সেই ধাপের config-এ `engine: hf` দিয়ে আবার চালান।
+
 ## Test
 
 GPU বা ইন্টারনেট ছাড়াই চলে:

@@ -265,3 +265,13 @@ def test_local_typescript_enum(local):
            "if (Color.Green !== 1 || new P(3).get() !== 3) { throw new Error('wrong'); }\n"
     r = local.run(RUNNERS["typescript"], {"main.ts": prog})
     assert r.status == "pass", r.stderr
+
+
+def test_local_hides_secrets_from_programs(local, monkeypatch):
+    # Kaggle-এ local backend চলে; মডেলের লেখা কোড যেন token না দেখে
+    for key in ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "KAGGLE_KEY", "MY_API_SECRET", "GITHUB_TOKEN"):
+        monkeypatch.setenv(key, "secret123")
+    monkeypatch.setenv("ILMA_HARMLESS", "ok")
+    code = "import os\nprint(sorted(k for k, v in os.environ.items() if 'secret123' in v), os.environ.get('ILMA_HARMLESS'))\n"
+    r = local.run(RUNNERS["python"], {"main.py": code})
+    assert r.status == "pass" and "[] ok" in r.stdout

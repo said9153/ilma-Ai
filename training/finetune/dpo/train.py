@@ -54,7 +54,7 @@ def build_dpo_trainer(cfg: Config, train_path: Path, val_path: Path | None):
         # SFT-এর মতোই: transformers 5-এ warmup_ratio নেই, float warmup_steps অনুপাত ধরা হয়
         learning_rate=d.learning_rate, warmup_steps=float(d.warmup_ratio), lr_scheduler_type="cosine",
         logging_steps=d.logging_steps,
-        bf16=d.bf16 and cuda, use_cpu=not cuda, activation_checkpointing=cuda,
+        bf16=d.bf16 and cuda, fp16=d.fp16 and cuda, use_cpu=not cuda, activation_checkpointing=cuda,
         eval_strategy="steps" if val_path else "no", eval_steps=d.eval_steps,
         save_strategy="steps", save_steps=d.save_steps, save_total_limit=d.save_total_limit,
         report_to="none", seed=d.seed,

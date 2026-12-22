@@ -232,3 +232,13 @@ def test_export_defaults(tmp_path):
 def test_export_rejects_bad_quant_and_name(tmp_path, extra, match):
     with pytest.raises(ConfigError, match=match):
         load_config(write(tmp_path, extra=extra))
+
+
+def test_fp16_option_and_conflict(tmp_path):
+    cfg = load_config(write(tmp_path, extra="sft: {bf16: false, fp16: true}\ndpo: {bf16: false, fp16: true}"))
+    assert cfg.sft.fp16 and not cfg.sft.bf16 and cfg.dpo.fp16
+    assert load_config(write(tmp_path)).sft.fp16 is False
+    with pytest.raises(ConfigError, match="bf16 and .*fp16"):
+        load_config(write(tmp_path, extra="sft: {bf16: true, fp16: true}"))
+    with pytest.raises(ConfigError, match="bf16 and .*fp16"):
+        load_config(write(tmp_path, extra="dpo: {bf16: true, fp16: true}"))

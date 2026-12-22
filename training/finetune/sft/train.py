@@ -96,7 +96,7 @@ def build_trainer(cfg: Config, train_path: Path, val_path: Path | None, train_ro
         learning_rate=s.learning_rate, warmup_steps=float(s.warmup_ratio), lr_scheduler_type="cosine",
         logging_steps=s.logging_steps, max_length=s.max_length, packing=False,
         completion_only_loss=True,
-        bf16=s.bf16 and cuda, use_cpu=not cuda, activation_checkpointing=cuda,
+        bf16=s.bf16 and cuda, fp16=s.fp16 and cuda, use_cpu=not cuda, activation_checkpointing=cuda,
         eval_strategy="steps" if val_path else "no", eval_steps=s.eval_steps,
         dataset_num_proc=_num_proc(cfg, train_rows),
         save_strategy="steps", save_steps=s.save_steps, save_total_limit=s.save_total_limit,

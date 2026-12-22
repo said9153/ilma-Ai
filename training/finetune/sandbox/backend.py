@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import shutil
 import subprocess
 import signal
@@ -227,6 +228,10 @@ def _unshare_works() -> bool:
         return False
 
 
+# local backend-এ (যেমন Kaggle-এ) চালানো কোড যেন token, key বা password দেখতে না পায়
+_SECRET = re.compile(r"TOKEN|SECRET|KEY|PASSWORD|PASSWD|CREDENTIAL|^KAGGLE_", re.IGNORECASE)
+
+
 class LocalBackend:
     """শুধু test-এর জন্য। এখানে memory বা process-এর কোনো সীমা নেই।"""
 
@@ -245,7 +250,7 @@ class LocalBackend:
         start = time.monotonic()
         with tempfile.TemporaryDirectory(prefix="ilma-local-") as tmp:
             _write_files(Path(tmp), files)
-            env = dict(os.environ)
+            env = {k: v for k, v in os.environ.items() if not _SECRET.search(k)}
             env.update({k: v.replace(WORK, tmp) for k, v in runner.env.items()})
             argv = ["timeout", "-s", "KILL", str(seconds_allowed), "bash", "-c", runner.command]
             if self.unshare:

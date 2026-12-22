@@ -69,6 +69,7 @@ class TrainConfig:
     save_steps: int = 500
     save_total_limit: int = 3
     bf16: bool = True
+    fp16: bool = False  # bf16 নেই এমন GPU-তে (Kaggle/Colab-এর T4) bf16: false, fp16: true
     quantize_4bit: bool = False
     max_steps: int = -1  # -1 মানে epochs অনুযায়ী
     num_proc: int = 0  # tokenize করার process; 0 মানে বড় ডেটায় CPU-র অর্ধেক, ছোট ডেটায় ১টা
@@ -159,6 +160,7 @@ class DpoConfig:
     save_steps: int = 200
     save_total_limit: int = 2
     bf16: bool = True
+    fp16: bool = False
     quantize_4bit: bool = False  # Flow (7B)-এর জন্য QLoRA
     max_steps: int = -1
     seed: int = 1234
@@ -392,6 +394,8 @@ def load_config(path: str | Path) -> Config:
         raise ConfigError("clean.minhash_threshold must be in (0, 1]")
 
     sft = _sub(TrainConfig, raw.get("sft"), "sft")
+    if sft.bf16 and sft.fp16:
+        raise ConfigError("sft: set only one of bf16 and fp16 (fp16 for GPUs without bf16, such as T4)")
     for key in ("lora_r", "lora_alpha", "batch_size", "grad_accum", "logging_steps",
                 "eval_steps", "save_steps", "save_total_limit"):
         if getattr(sft, key) < 1:
@@ -448,6 +452,8 @@ def load_config(path: str | Path) -> Config:
         raise ConfigError("sample.max_model_len must be >= 256 and sample.gpu_memory_utilization in (0, 1]")
 
     dpo = _sub(DpoConfig, raw.get("dpo"), "dpo")
+    if dpo.bf16 and dpo.fp16:
+        raise ConfigError("dpo: set only one of bf16 and fp16 (fp16 for GPUs without bf16, such as T4)")
     for key in ("pairs_per_problem", "batch_size", "grad_accum", "logging_steps", "eval_steps", "save_steps",
                 "save_total_limit"):
         if getattr(dpo, key) < 1:
