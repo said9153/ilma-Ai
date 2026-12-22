@@ -211,3 +211,24 @@ def test_unknown_eval_model_rejected(tmp_path):
 def test_eval_rejects_bad_values(tmp_path, extra, match):
     with pytest.raises(ConfigError, match=match):
         load_config(write(tmp_path, extra=EVAL % ("o/he", extra)))
+
+
+def test_export_defaults(tmp_path):
+    x = load_config(write(tmp_path)).export
+    assert x.quant == "Q8_0" and x.create is True and x.keep_merged is False and x.num_ctx == 4096
+    assert load_config("finetune/configs/tiny.yaml").export.model_name == "ilma-tiny:1.0"
+    rel = load_config(write(tmp_path, extra="export: {llama_cpp_dir: tools/llama.cpp, model_name: 'ilma-spark:1.0'}"))
+    assert rel.export.llama_cpp_dir == (tmp_path / "tools" / "llama.cpp").resolve()
+    assert rel.export.model_name == "ilma-spark:1.0"
+    odd = write(tmp_path).read_text().replace("name: t", "name: My Run", 1)
+    (tmp_path / "odd.yaml").write_text(odd)
+    assert load_config(tmp_path / "odd.yaml").export.model_name == "ilma-my-run:1.0"
+
+
+@pytest.mark.parametrize("extra,match", [("export: {quant: Q3}", "export.quant"),
+                                         ("export: {model_name: 'Ilma Spark'}", "export.model_name"),
+                                         ("export: {num_ctx: 10}", "export.num_ctx"),
+                                         ("export: {temperature: 3}", "export.temperature")])
+def test_export_rejects_bad_quant_and_name(tmp_path, extra, match):
+    with pytest.raises(ConfigError, match=match):
+        load_config(write(tmp_path, extra=extra))

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import dataclasses
+import re
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any, Literal
@@ -197,6 +199,23 @@ class EvalConfig:
 EVAL_MODELS = ("base", "sft", "dpo")
 
 
+QUANTS = ("F16", "BF16", "Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M")
+_MODEL_NAME = re.compile(r"^[a-z0-9][a-z0-9._-]*(:[a-zA-Z0-9._-]+)?$")
+
+
+@dataclass(frozen=True)
+class ExportConfig:
+    """gate পার হওয়া মডেল → merge → GGUF (llama.cpp) → Ollama মডেল।"""
+    model_name: str = ""          # খালি মানে ilma-<name>:1.0
+    quant: str = "Q8_0"           # Spark: Q8_0, Flow: Q4_K_M
+    llama_cpp_dir: Path | None = None  # না দিলে LLAMA_CPP_DIR environment variable
+    create: bool = True           # ollama থাকলে `ollama create` চালানো
+    smoke_prompt: str = "Write a Python function that adds two numbers."
+    keep_merged: bool = False     # merge করা ফোল্ডার আর F16 GGUF রেখে দেওয়া (অনেক জায়গা নেয়)
+    num_ctx: int = 4096
+    temperature: float = 0.2
+
+
 @dataclass(frozen=True)
 class Config:
     name: str
@@ -214,6 +233,7 @@ class Config:
     sample: SampleConfig = field(default_factory=SampleConfig)
     dpo: DpoConfig = field(default_factory=DpoConfig)
     eval: EvalConfig = field(default_factory=EvalConfig)
+    export: ExportConfig = field(default_factory=ExportConfig)
 
 
 def _require(d: dict, key: str, where: str) -> Any:
@@ -283,6 +303,28 @@ def _problems(raw: Any) -> ProblemsConfig:
     if cfg.max_model_len < 256 or not 0 < cfg.gpu_memory_utilization <= 1:
         raise ConfigError("problems.max_model_len must be >= 256 and problems.gpu_memory_utilization in (0, 1]")
     return cfg
+
+
+def _export(raw: Any, name: str, base: Path) -> ExportConfig:
+    raw = dict(raw or {}) if isinstance(raw, dict) or raw is None else raw
+    if not isinstance(raw, dict):
+        raise ConfigError("export must be a mapping")
+    if raw.get("llama_cpp_dir") is not None:
+        p = Path(raw["llama_cpp_dir"])
+        raw["llama_cpp_dir"] = p if p.is_absolute() else (base / p).resolve()
+    x = _sub(ExportConfig, raw, "export")
+    if not x.model_name:
+        slug = re.sub(r"[^a-z0-9._-]+", "-", name.lower()).strip("-._") or "model"
+        x = dataclasses.replace(x, model_name=f"ilma-{slug}:1.0")
+    if not _MODEL_NAME.match(x.model_name):
+        raise ConfigError(f"export.model_name must look like 'ilma-spark:1.0' (lowercase, no spaces), got '{x.model_name}'")
+    if x.quant not in QUANTS:
+        raise ConfigError(f"export.quant must be one of {list(QUANTS)}, got '{x.quant}'")
+    if x.num_ctx < 256:
+        raise ConfigError(f"export.num_ctx must be >= 256, got {x.num_ctx}")
+    if not 0 <= x.temperature <= 2:
+        raise ConfigError(f"export.temperature must be in [0, 2], got {x.temperature}")
+    return x
 
 
 def _eval(raw: Any, eval_sets: list[DatasetSpec], base: Path) -> EvalConfig:
@@ -441,4 +483,5 @@ def load_config(path: str | Path) -> Config:
         sample=sample,
         dpo=dpo,
         eval=_eval(raw.get("eval"), eval_sets, path.parent),
+        export=_export(raw.get("export"), str(raw.get("name")), path.parent),
     )
