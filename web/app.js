@@ -438,6 +438,7 @@ async function refresh() {
     state.models = data.models;
     state.defaultModel = data.default;
     state.plansEnabled = !!data.plans_enabled;
+    state.webEnabled = !!data.web_enabled; // পুরনো সার্ভারে এই ঘর নেই → Web বোতাম লুকানো
     state.health = await hr.json();
     const chosen = state.models.find((m) => m.id === state.selectedModel);
     if (!chosen || chosen.status === "off") state.selectedModel = data.default;

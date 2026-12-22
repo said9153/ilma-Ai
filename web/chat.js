@@ -4,8 +4,9 @@
 import { IlmaProject as Project } from "./project.js";
 import { icon } from "./icons.js";
 import {
-  API, state, saveChats, newChat, deleteChat, findChat, modeOf, esc, timeAgo, writePref, MODEL_INFO,
+  API, state, saveChats, newChat, deleteChat, findChat, modeOf, esc, timeAgo, readPref, writePref, MODEL_INFO,
 } from "./store.js";
+import { applyEvent, linkCitations, renderExtras } from "./stream.js";
 
 const MODES = {
   chat: {
@@ -127,9 +128,29 @@ function renderConvos() {
   }
 }
 
-function botHTML(m) {
+function botHTML(m, streaming = false) {
   const label = m.model ? `<div class="msg-model">${esc(m.model)}</div>` : "";
-  return label + renderMarkdown(m.content);
+  const { before, after } = renderExtras(m, streaming);
+  return label + before + linkCitations(renderMarkdown(m.content), m.sources) + after;
+}
+
+// ---------------------------------------------------------------------------
+// 🌐 Web আর 🧠 Think বোতাম (শেষ বাছাই মনে থাকে)
+// ---------------------------------------------------------------------------
+const tools = { web: readPref("web") === "1", think: readPref("think") === "1" };
+
+function renderTools() {
+  if (!els) return;
+  const webOn = state.webEnabled !== false;
+  els.webBtn.hidden = !webOn;
+  els.webBtn.setAttribute("aria-pressed", String(tools.web && webOn));
+  els.thinkBtn.setAttribute("aria-pressed", String(tools.think));
+}
+
+function toggleTool(name) {
+  tools[name] = !tools[name];
+  writePref(name, tools[name] ? "1" : "0");
+  renderTools();
 }
 
 // Code মোডে: এই উত্তরে ফাইল থাকলে, এখন পর্যন্ত পুরো প্রজেক্টের কার্ড
@@ -234,7 +255,10 @@ export async function send(text) {
     const res = await fetch(`${API}/api/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages: hist, model: state.selectedModel, mode: modeOf(chat) }),
+      body: JSON.stringify({
+        messages: hist, model: state.selectedModel, mode: modeOf(chat),
+        web: tools.web && state.webEnabled !== false, think: tools.think,
+      }),
       signal: controller.signal,
     });
     if (!res.ok) {
@@ -254,14 +278,11 @@ export async function send(text) {
         buf = buf.slice(nl + 1);
         if (!line) continue;
         const ev = JSON.parse(line);
-        if (ev.error) throw new Error(ev.error);
-        if (ev.model) { reply.model = ev.model; bubble.innerHTML = botHTML(reply); }
-        if (ev.delta) {
-          reply.content += ev.delta;
-          const atBottom = els.messages.scrollHeight - els.messages.scrollTop - els.messages.clientHeight < 80;
-          bubble.innerHTML = botHTML(reply);
-          if (atBottom) scrollDown();
-        }
+        if (ev.done) continue;
+        const atBottom = els.messages.scrollHeight - els.messages.scrollTop - els.messages.clientHeight < 80;
+        applyEvent(reply, ev);
+        bubble.innerHTML = botHTML(reply, true);
+        if (atBottom) scrollDown();
       }
     }
   } catch (err) {
@@ -275,6 +296,7 @@ export async function send(text) {
     }
   } finally {
     controller = null;
+    delete reply.status; // অগ্রগতির লাইন শুধু উত্তর আসার সময়
     if (!reply.content) { reply.content = "(Stopped)"; reply.error = true; }
     chat.updatedAt = Date.now();
     saveChats();
@@ -311,6 +333,7 @@ export function selectModel(id) {
 
 export function renderModelPicker() {
   if (!els) return;
+  renderTools();
   const cur = state.models.find((m) => m.id === state.selectedModel);
   els.modelName.textContent = cur ? cur.name.replace(/^Ilma AI /, "") : "Ilma AI";
   els.modelMenu.innerHTML = "";
@@ -369,11 +392,15 @@ export function initChat(opts = {}) {
     messages: $("messages"), welcome: $("welcome"), welcomeIcon: $("welcomeIcon"),
     welcomeTitle: $("welcomeTitle"), welcomeText: $("welcomeText"), suggestions: $("suggestions"),
     composer: $("composer"), input: $("input"), send: $("sendBtn"),
+    webBtn: $("webBtn"), thinkBtn: $("thinkBtn"),
     modelBtn: $("modelBtn"), modelName: $("modelName"), modelMenu: $("modelMenu"),
     preview: $("preview"), previewTitle: $("previewTitle"), previewFrame: $("previewFrame"),
     previewClose: $("previewClose"), previewReload: $("previewReload"),
   };
 
+  els.webBtn.onclick = () => toggleTool("web");
+  els.thinkBtn.onclick = () => toggleTool("think");
+  renderTools();
   els.composer.addEventListener("submit", (e) => {
     e.preventDefault();
     if (controller) { controller.abort(); return; }
