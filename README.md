@@ -96,7 +96,7 @@ docker compose logs -f server
 
 ৫. ব্রাউজারে আপনার ডোমেইন (অথবা `http://VPS-এর-IP`) খুলুন। বাঁদিকের নিচে সবুজ বিন্দু দেখালে Ilma AI প্রস্তুত।
 
-**নিজের train করা মডেল:** fine-tune শেষে `export` যে `ilma-spark-1.0-q8_0.gguf` আর `Modelfile` বানায়, সেগুলো VPS-এ এনে `ollama create ilma-spark:1.0 -f Modelfile` চালান, তারপর `.env`-এ `SPARK_BASE=ilma-spark:1.0` বসিয়ে `docker compose up -d` ([training/finetune/README.md](training/finetune/README.md))।
+**নিজের train করা মডেল:** fine-tune শেষে `export` যে `ilma-spark-1.0-q8_0.gguf` আর `Modelfile` বানায়, সেগুলো VPS-এ এনে `ollama` container-এর ভেতরে মডেল বানান (`docker compose cp` আর `docker compose exec ollama ollama create ...`), তারপর `.env`-এ `SPARK_BASE=ilma-spark:1.0` বসিয়ে `docker compose up -d` ([training/finetune/README.md](training/finetune/README.md))।
 
 **ডোমেইন থাকলে:** DNS-এ একটা `A` record দিয়ে ডোমেইনটা VPS-এর IP-তে পয়েন্ট করুন। Caddy নিজেই ফ্রি HTTPS সার্টিফিকেট নিয়ে নেবে।
 

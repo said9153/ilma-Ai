@@ -46,7 +46,8 @@ def test_export_runs_all_steps(ready):
     saved = json.loads((out / "export.json").read_text())
     assert saved["sha256"] == report.sha256 and saved["model_name"] == "ilma-t:1.0"
     md = (out / "report.md").read_text()
-    assert "ollama create ilma-t:1.0 -f Modelfile" in md and "SPARK_BASE=ilma-t:1.0" in md
+    assert "docker compose cp" in md and "SPARK_BASE=ilma-t:1.0" in md
+    assert "docker compose exec ollama ollama create ilma-t:1.0 -f /tmp/ilma/Modelfile" in md
     merged_arg = run.calls[0][2]
     assert merged_arg.endswith("merged")
 

@@ -71,10 +71,15 @@ def _report(cfg: Config, r: ExportReport, gate) -> str:
     if r.smoke_reply is not None:
         lines += ["", "Smoke prompt reply:", "", "```", r.smoke_reply[:2000], "```"]
     lines += ["", "## VPS-এ নেওয়া", "",
-              f"1. এই ফোল্ডারের `{r.gguf.name}` আর `Modelfile` VPS-এ এক ফোল্ডারে কপি করুন (যেমন `scp`)।",
-              "2. সেই ফোল্ডারে:", "", "   ```bash", f"   ollama create {name} -f Modelfile", "   ```",
+              "VPS-এ Ollama চলে docker compose-এর `ollama` container-এ, তাই মডেলটা সেই container-এর ভেতরে বানাতে হবে।", "",
+              f"1. এই ফোল্ডারের `{r.gguf.name}` আর `Modelfile` VPS-এ এক ফোল্ডারে কপি করুন (যেমন `scp -r`), "
+              f"তারপর `sha256sum {r.gguf.name}` মিলিয়ে নিন।",
+              "2. repo-র ফোল্ডার থেকে (`<ফোল্ডার>` = যেখানে কপি করলেন):", "", "   ```bash",
+              "   docker compose cp <ফোল্ডার> ollama:/tmp/ilma",
+              f"   docker compose exec ollama ollama create {name} -f /tmp/ilma/Modelfile",
+              "   docker compose exec ollama rm -rf /tmp/ilma", "   ```",
               f"3. repo-র `.env`-এ `SPARK_BASE={name}` বসান।",
-              "4. `docker compose up -d` দিয়ে server আবার চালু করুন। sha256 মিলিয়ে নিন: `sha256sum " + r.gguf.name + "`"]
+              "4. `docker compose up -d` দিয়ে server আবার চালু করুন।"]
     return "\n".join(lines) + "\n"
 
 

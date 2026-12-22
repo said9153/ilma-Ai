@@ -100,8 +100,9 @@ def test_modelfile_template_and_stops(make_config, tmp_path):
     text = path.read_text()
     assert text.startswith("FROM ./ilma-spark-1.0-q8_0.gguf\n")
     assert f'TEMPLATE """{CHATML}"""' in text
-    assert CHATML == ("{{ if .System }}<|im_start|>system\n{{ .System }}<|im_end|>\n{{ end }}{{ range .Messages }}"
-                      "<|im_start|>{{ .Role }}\n{{ .Content }}<|im_end|>\n{{ end }}<|im_start|>assistant\n")
+    assert CHATML == ("{{ if .System }}<|im_start|>system\n{{ .System }}<|im_end|>\n{{ end }}"
+                      '{{ range .Messages }}{{ if ne .Role "system" }}'
+                      "<|im_start|>{{ .Role }}\n{{ .Content }}<|im_end|>\n{{ end }}{{ end }}<|im_start|>assistant\n")
     assert 'SYSTEM """You are Ilma."""' in text
     assert 'PARAMETER stop "<|im_end|>"' in text and 'PARAMETER stop "<|endoftext|>"' in text
     assert "PARAMETER num_ctx 8192" in text and "PARAMETER temperature 0.3" in text
@@ -180,3 +181,14 @@ def test_merge_tiny_matches_adapter_outputs(make_config, tmp_path):
     with torch.no_grad():  # LoRA সত্যিই কিছু বদলেছে (B=0 হলে test অর্থহীন হতো)
         plain = build_tiny(cfg.eval.seed)[0](ids).logits
     assert not torch.allclose(a, plain, atol=1e-4)
+
+
+def test_chatml_renders_system_once():
+    # Ollama রাখে system message .System-এও আর .Messages-এও; loop-এ system বাদ না দিলে দুবার আসে
+    assert '{{ range .Messages }}{{ if ne .Role "system" }}' in CHATML
+
+
+def test_dockerfile_pins_and_checks_llama_cpp():
+    text = (Path(build.__file__).parents[1] / "Dockerfile").read_text()
+    assert "LLAMA_CPP_REF=master" not in text
+    assert "convert_hf_to_gguf.py --help" in text and "test -x /opt/llama.cpp/build/bin/llama-quantize" in text

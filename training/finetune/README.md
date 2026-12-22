@@ -297,7 +297,17 @@ python -m finetune export --config finetune/configs/spark.yaml
 - মাঝপথে থামলে আবার চালান: শেষ হওয়া ধাপ বাদ যায়। adapter, quant বা মডেলের নাম বদলালে export ফোল্ডার খালি করে নতুন করে শুরু হয়।
 - `ollama` না থাকলে ভুল নয়: GGUF আর Modelfile হয়, report-এ `ollama create` command থাকে।
 
-**VPS-এ নেওয়া:** GGUF আর `Modelfile` এক ফোল্ডারে কপি করুন, সেখানে `ollama create ilma-spark:1.0 -f Modelfile`, তারপর repo-র `.env`-এ `SPARK_BASE=ilma-spark:1.0` বসিয়ে `docker compose up -d`। server নিজের system prompt পাঠায়, তাই Modelfile-এর `SYSTEM` শুধু সরাসরি `ollama run`-এর জন্য।
+**VPS-এ নেওয়া:** VPS-এ Ollama চলে docker compose-এর `ollama` container-এ, তাই মডেল বানাতে হবে সেই container-এর ভেতরে। GGUF আর `Modelfile` VPS-এ এক ফোল্ডারে কপি করুন, তারপর repo-র ফোল্ডার থেকে:
+
+```bash
+docker compose cp <ফোল্ডার> ollama:/tmp/ilma
+```
+
+```bash
+docker compose exec ollama ollama create ilma-spark:1.0 -f /tmp/ilma/Modelfile
+```
+
+তারপর `.env`-এ `SPARK_BASE=ilma-spark:1.0` বসিয়ে `docker compose up -d`। (`export/report.md`-এ এই ধাপগুলো মডেলের নামসহ লেখা থাকে।) server নিজের system prompt পাঠায়, তাই Modelfile-এর `SYSTEM` শুধু সরাসরি `ollama run`-এর জন্য।
 
 ## GPU মেশিনে পুরো রান
 
@@ -307,12 +317,14 @@ python -m finetune export --config finetune/configs/spark.yaml
 - VM-এ repo clone করে মূল ফোল্ডার থেকে:
 
   ```bash
-  docker build -f training/finetune/Dockerfile -t ilma-train .
+  docker build -f training/finetune/Dockerfile --build-arg LLAMA_CPP_REF=<llama.cpp release tag> -t ilma-train .
   ```
 
   ```bash
   docker run --gpus all --rm -it -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:$PWD" -w "$PWD/training" -e TMPDIR="$PWD/.tmp" -e HF_TOKEN ilma-train bash -c 'mkdir -p "$TMPDIR" && bash finetune/run_all.sh finetune/configs/spark.yaml'
   ```
+
+  `LLAMA_CPP_REF`-এ [llama.cpp releases](https://github.com/ggml-org/llama.cpp/releases) থেকে একটা tag দিন (যেমন `b5000`)। image বানানোর সময়েই convert script আর `llama-quantize` যাচাই হয়।
 
   repo ভেতরে-বাইরে একই path-এ mount হয়, আর `TMPDIR` তার ভেতরে, কারণ sandbox container চলে host-এর Docker-এ আর `/src` mount host-এর path চায়।
 - `HF_TOKEN` শুধু environment-এ দিন (`export HF_TOKEN=...` তারপর `-e HF_TOKEN`); কোনো ফাইলে লিখবেন না। script এটা কখনো ছাপায় না।

@@ -17,9 +17,11 @@ from finetune.config import Config
 Run = Callable[[list[str]], None]
 Capture = Callable[[list[str]], str]
 
-# Qwen-এর ChatML, ট্রেনিংয়ের chat template-এর মতোই; Ollama-র Go template ভাষায়
-CHATML = ("{{ if .System }}<|im_start|>system\n{{ .System }}<|im_end|>\n{{ end }}{{ range .Messages }}"
-          "<|im_start|>{{ .Role }}\n{{ .Content }}<|im_end|>\n{{ end }}<|im_start|>assistant\n")
+# Qwen-এর ChatML, ট্রেনিংয়ের chat template-এর মতোই; Ollama-র Go template ভাষায়।
+# Ollama system message .System-এও রাখে, .Messages-এও; তাই loop-এ system বাদ, নইলে system prompt দুবার যায়।
+CHATML = ("{{ if .System }}<|im_start|>system\n{{ .System }}<|im_end|>\n{{ end }}"
+          '{{ range .Messages }}{{ if ne .Role "system" }}'
+          "<|im_start|>{{ .Role }}\n{{ .Content }}<|im_end|>\n{{ end }}{{ end }}<|im_start|>assistant\n")
 _DIRECT = {"Q8_0": "q8_0", "F16": "f16", "BF16": "bf16"}  # convert script নিজেই এগুলো লেখে
 
 
