@@ -12,7 +12,7 @@ Ilma-র নিজের code মডেল বানানোর pipeline। প
 | `execute` | প্রতিটা উত্তর তার test-সহ আলাদা Docker container-এ চালানো | ✅ তৈরি (Docker আছে এমন যেকোনো Linux-এ) |
 | `dpo` | ঠিক আর ভুল উত্তর জোড়া করে শেখানো | ✅ তৈরি (GPU লাগে; চালানো বাকি) |
 | `eval` | base, SFT আর DPO মডেলের score তুলনা, আর release gate | ✅ তৈরি (GPU আর Docker লাগে; চালানো বাকি) |
-| `export` | Ollama মডেল (`ilma-spark:1.0`) | এখনো না |
+| `export` | Ollama মডেল (`ilma-spark:1.0`) | ✅ |
 
 ## ডেটা ধাপ চালানো
 
@@ -241,7 +241,7 @@ score গুলো base, SFT আর DPO-কে **একে অপরের স�
 - কোনো সারি (`bangla`-সহ) `max_drop_points`-এর (২ পয়েন্ট) বেশি নামতে পারবে না।
 - `min_loss_rows`-এর (২০) বেশি val সারি আছে এমন কোনো ভাষার loss `max_loss_increase`-এর (০.০৫) বেশি বাড়তে পারবে না।
 
-সংখ্যাগুলো প্রথম আসল রানের পর বদলানো যাবে। ফলাফল `eval/gate.json`-এ; `export` (পরের plan) এটা মানবে।
+সংখ্যাগুলো প্রথম আসল রানের পর বদলানো যাবে। ফলাফল `eval/gate.json`-এ; `export` এটা মানে।
 
 exit code: **0** gate pass, **3** gate fail (report তবু লেখা হয়), **1** error।
 
@@ -275,6 +275,50 @@ exit code: **0** gate pass, **3** gate fail (report তবু লেখা হ�
 ### সৎভাবে বলা
 
 `eval` এখনো আসল GPU-তে চালানো হয়নি। test চলে ছোট random মডেল দিয়ে CPU-তে; `tests/finetune/test_full_run.py` data থেকে eval পর্যন্ত পুরো pipeline একবারে চালায়।
+
+## Export আর Ollama
+
+```bash
+python -m finetune export --config finetune/configs/spark.yaml
+```
+
+- **gate না মানলে export নেই।** `eval/gate.json` না থাকলে, gate fail করলে, বা eval-এর পরে adapter (কিংবা system prompt, `eval.max_tokens`) বদলালে export থেমে যায়, exit 3। জোর করার (`--force`) উপায় ইচ্ছা করেই রাখা হয়নি: দুর্বল মডেল ছাড়তেই হলে config-এর `eval.gate` বদলে eval আবার চালান, তাতে সিদ্ধান্তটা রেকর্ডে থাকে।
+- ধাপগুলো: শেষ adapter (dpo, না থাকলে sft) base-এর সাথে পূর্ণ precision-এ merge → llama.cpp দিয়ে GGUF → `Modelfile` (Qwen-এর ChatML template, `<|im_end|>` stop, Ilma-র system prompt) → এই মেশিনে `ollama` থাকলে `ollama create` আর একটা ছোট প্রশ্ন।
+- **llama.cpp লাগে:** `export.llama_cpp_dir` বা `LLAMA_CPP_DIR` (Dockerfile-এ আগে থেকেই `/opt/llama.cpp`)। নিজে বসালে:
+
+  ```bash
+  git clone https://github.com/ggml-org/llama.cpp && cd llama.cpp
+  cmake -B build && cmake --build build --target llama-quantize -j
+  pip install ./gguf-py sentencepiece protobuf
+  ```
+
+- **quant:** Spark (1.5B) `Q8_0` (প্রায় ১.৬ GB, মান প্রায় অক্ষত); Flow (7B) `Q4_K_M` (প্রায় ৪.৭ GB)। `Q8_0`, `F16`, `BF16` সরাসরি হয়; বাকিগুলো আগে F16, তারপর `llama-quantize` (F16 ফাইল পরে মুছে যায়)।
+- **ফলাফল** `<work_dir>/export/`-এ: `ilma-spark-1.0-q8_0.gguf`, `Modelfile`, `report.md` (gate-এর সারাংশ, sha256, VPS-এর ধাপ), `export.json`।
+- মাঝপথে থামলে আবার চালান: শেষ হওয়া ধাপ বাদ যায়। adapter, quant বা মডেলের নাম বদলালে export ফোল্ডার খালি করে নতুন করে শুরু হয়।
+- `ollama` না থাকলে ভুল নয়: GGUF আর Modelfile হয়, report-এ `ollama create` command থাকে।
+
+**VPS-এ নেওয়া:** GGUF আর `Modelfile` এক ফোল্ডারে কপি করুন, সেখানে `ollama create ilma-spark:1.0 -f Modelfile`, তারপর repo-র `.env`-এ `SPARK_BASE=ilma-spark:1.0` বসিয়ে `docker compose up -d`। server নিজের system prompt পাঠায়, তাই Modelfile-এর `SYSTEM` শুধু সরাসরি `ollama run`-এর জন্য।
+
+## GPU মেশিনে পুরো রান
+
+**টাকা খরচ হয়: GPU ভাড়া করার আগে নিজে সিদ্ধান্ত নিন।** Claude আপনার অনুমতি ছাড়া কোনো GPU ভাড়া করবে না।
+
+- **একটা GPU VM লাগবে, container pod না।** `problems`, `execute`, `eval` Docker sandbox-এ কোড চালায়; RunPod-এর মতো container pod-এ Docker daemon থাকে না। এমন VM নিন যাতে NVIDIA driver, Docker আর NVIDIA Container Toolkit আছে (Spark-এর জন্য ২৪ GB GPU যথেষ্ট)।
+- VM-এ repo clone করে মূল ফোল্ডার থেকে:
+
+  ```bash
+  docker build -f training/finetune/Dockerfile -t ilma-train .
+  ```
+
+  ```bash
+  docker run --gpus all --rm -it -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:$PWD" -w "$PWD/training" -e TMPDIR="$PWD/.tmp" -e HF_TOKEN ilma-train bash -c 'mkdir -p "$TMPDIR" && bash finetune/run_all.sh finetune/configs/spark.yaml'
+  ```
+
+  repo ভেতরে-বাইরে একই path-এ mount হয়, আর `TMPDIR` তার ভেতরে, কারণ sandbox container চলে host-এর Docker-এ আর `/src` mount host-এর path চায়।
+- `HF_TOKEN` শুধু environment-এ দিন (`export HF_TOKEN=...` তারপর `-e HF_TOKEN`); কোনো ফাইলে লিখবেন না। script এটা কখনো ছাপায় না।
+- `run_all.sh` সব ধাপ ক্রমে চালায়, sft আর dpo `--resume` সহ। প্রথমে সব ভাষার Docker image নামায়, আর python image-এ numpy, perl image-এ Test::Deep বসিয়ে একই নামে আবার বানায় (`SKIP_IMAGES=1` দিলে বাদ)।
+- প্রতিটা ধাপের log `<work_dir>/logs/<ধাপ>.log`-এ। কোনো ধাপ ভাঙলে ধাপের নাম আর log বলে থামে; ঠিক করে `FROM=<ধাপ>` দিয়ে আবার চালান। `TO=eval` দিলে export বাদ।
+- eval-এর gate fail করলে export-এর আগেই exit 3, `eval/report.md` দেখুন।
 
 ## Test
 
