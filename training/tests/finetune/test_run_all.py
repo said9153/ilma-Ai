@@ -92,3 +92,11 @@ def test_run_all_never_prints_token(make_config, tmp_path):
 
 def test_run_all_syntax():
     assert subprocess.run(["bash", "-n", str(SCRIPT)]).returncode == 0
+
+
+def test_run_all_only_chosen_stages(make_config, tmp_path):
+    proc, calls = run_all(make_config, tmp_path, {"ONLY": "export data sft eval"})
+    assert proc.returncode == 0, proc.stderr
+    assert stages(calls) == ["data", "sft", "eval", "export"]  # ক্রম সবসময় pipeline-এর
+    proc, calls = run_all(make_config, tmp_path, {"ONLY": "data train"})
+    assert proc.returncode == 2 and "unknown stage" in proc.stderr and calls == []

@@ -75,3 +75,12 @@ def test_config_fits_free_gpu(platform, work, gpus):
 def test_colab_skips_finished_stages_after_a_disconnect():
     src = "\n".join(code_cells("colab"))
     assert "colab_done.txt" in src and "drive.mount" in src and 'userdata.get("HF_TOKEN")' in src
+
+
+def test_laptop_config_fits_a_cpu():
+    cfg = load_config(TRAINING / "finetune" / "configs" / "laptop.yaml")
+    assert "0.5B" in cfg.base_model and not cfg.sft.bf16 and not cfg.sft.fp16
+    assert sum(d.max_rows for d in cfg.datasets) <= 3000 and cfg.sft.max_length <= 1024
+    assert cfg.eval.engine == "hf" and cfg.eval.models == ["base", "sft"] and cfg.eval.bangla_set is None
+    assert all(not b.subsets for b in cfg.eval.benchmarks) and cfg.eval.max_problems
+    assert cfg.export.quant == "Q8_0" and cfg.export.model_name == "ilma-laptop:0.1"

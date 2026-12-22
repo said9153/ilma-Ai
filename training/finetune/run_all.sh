@@ -6,6 +6,7 @@
 # environment:
 #   HF_TOKEN      Hugging Face token (শুধু environment-এ; কোনো ফাইলে লেখা হয় না, এখানে ছাপাও হয় না)
 #   FROM / TO     কোন ধাপ থেকে কোন ধাপ পর্যন্ত, যেমন FROM=dpo (মাঝপথে থামলে আবার শুরু)
+#   ONLY          শুধু এই ধাপগুলো, যেমন ONLY="data sft eval export" (CPU-তে; ক্রম সবসময় pipeline-এর)
 #   SKIP_IMAGES=1 Docker image নামানো/বানানো বাদ
 #   PYTHON        কোন python (ডিফল্ট: python)
 #
@@ -29,6 +30,9 @@ index_of() {
 start=$(index_of "$FROM") || { echo "unknown stage in FROM: $FROM (one of: ${STAGES[*]})" >&2; exit 2; }
 end=$(index_of "$TO") || { echo "unknown stage in TO: $TO (one of: ${STAGES[*]})" >&2; exit 2; }
 if (( start > end )); then echo "FROM ($FROM) comes after TO ($TO)" >&2; exit 2; fi
+for s in ${ONLY:-}; do
+  index_of "$s" >/dev/null || { echo "unknown stage in ONLY: $s (one of: ${STAGES[*]})" >&2; exit 2; }
+done
 if [[ ! -f "$CONFIG" ]]; then echo "config not found: $CONFIG" >&2; exit 2; fi
 if [[ -z "${HF_TOKEN:-}" ]]; then
   echo "warning: HF_TOKEN is not set; gated or private Hugging Face datasets will fail to load" >&2
@@ -62,6 +66,7 @@ print("PL", image_ref(RUNNERS["perl"], reg))' "$CONFIG")
 images_ready=0
 for (( i = start; i <= end; i++ )); do
   stage="${STAGES[$i]}"
+  if [[ -n "${ONLY:-}" && " $ONLY " != *" $stage "* ]]; then continue; fi
   if [[ "$images_ready" == 0 && "${SKIP_IMAGES:-0}" != 1 && "$stage" =~ ^(problems|execute|eval)$ ]]; then
     prepare_images
     images_ready=1

@@ -1,0 +1,139 @@
+# নিজের PC-তে (GPU ছাড়া, শুধু CPU) শেখার জন্য ছোট Ilma — ধীরে, কিন্তু টাকা ছাড়া।
+# training/ থেকে চালান:
+#   ILMA_UNSAFE_LOCAL_SANDBOX=1 SKIP_IMAGES=1 ONLY="data sft eval export" bash finetune/run_all.sh finetune/configs/laptop.yaml
+# spark-এর তুলনায়: সবচেয়ে ছোট মডেল (0.5B), অল্প ডেটা, বাংলা অনুবাদ আর DPO বাদ (সেগুলোর বড় মডেল CPU-তে চলে না),
+# eval শুধু Python-এ আর অল্প প্রশ্নে। আসল মান পেতে পরে GPU-তে spark/kaggle চালান।
+name: laptop
+base_model: Qwen/Qwen2.5-Coder-0.5B-Instruct
+work_dir: ../../runs/laptop
+system_prompt: >-
+  You are Ilma Spark in Ilma Code mode: a senior software engineer from the Ilma AI family.
+  Write correct, complete, production-quality code in any programming language, explain it
+  clearly, and answer in the same language the user writes in (Bengali, English, Banglish or any other).
+
+# প্রথম আসল রানে pipeline নিজেই প্রতিটা লাইসেন্স dataset card-এর সাথে মিলিয়ে দেখবে।
+# field-এর নাম ভুল হলে report-এ skipped_malformed বড় দেখাবে।
+datasets:
+  - name: opencoder-sft
+    max_rows: 800
+    hf_id: OpenCoder-LLM/opc-sft-stage2
+    subsets: [educational_instruct, evol_instruct]
+    split: train
+    license: mit
+    format: instruction
+    fields: {instruction: instruction, response: output}
+  - name: magicoder-oss
+    max_rows: 500
+    hf_id: ise-uiuc/Magicoder-OSS-Instruct-75K
+    split: train
+    license: mit
+    format: instruction
+    fields: {instruction: problem, response: solution}
+  - name: self-oss-instruct
+    max_rows: 500
+    hf_id: bigcode/self-oss-instruct-sc2-exec-filter-50k
+    split: train
+    license: odc-by
+    format: instruction
+    fields: {instruction: instruction, response: response}
+eval_sets:
+  # verify on huggingface.co: split, field names
+  - name: humaneval
+    hf_id: openai/openai_humaneval
+    split: test
+    license: mit
+    format: instruction
+    fields: {instruction: prompt, response: canonical_solution}
+  # MBPP+ sanitized সেট MBPP-র সব split থেকে আসে, তাই সবগুলো
+  # verify on huggingface.co: split, field names
+  - name: mbpp
+    hf_id: google-research-datasets/mbpp
+    split: [train, validation, test, prompt]
+    license: cc-by-4.0
+    format: instruction
+    fields: {instruction: text, response: code}
+  # verify on huggingface.co: split, field names
+  - name: humanevalplus
+    hf_id: evalplus/humanevalplus
+    split: test
+    license: apache-2.0
+    format: instruction
+    fields: {instruction: prompt, response: canonical_solution}
+  # verify on huggingface.co: split, field names
+  - name: mbppplus
+    hf_id: evalplus/mbppplus
+    split: test
+    license: apache-2.0
+    format: instruction
+    fields: {instruction: prompt, response: code}
+  # ১৮টা ভাষায় অনুবাদ করা HumanEval আর MBPP; শুধু প্রশ্ন (prompt) আছে
+  # verify on huggingface.co: subset names, split, field names
+clean:
+  min_chars: 20
+  max_chars: 6000          # খুব লম্বা উদাহরণ CPU-তে অনেক ধীর
+  minhash_threshold: 0.85
+  contamination_ngram: 13
+mix:
+  cap_share: 0.5
+  min_examples: 100
+  max_repeat: 1
+  val_fraction: 0.03
+  seed: 1234
+sft:
+  lora_r: 8
+  lora_alpha: 16
+  learning_rate: 2.0e-4
+  epochs: 1
+  batch_size: 1
+  grad_accum: 8
+  max_length: 1024
+  logging_steps: 5
+  eval_steps: 50
+  save_steps: 25          # ঘন ঘন checkpoint: PC বন্ধ করলে --resume এখান থেকে চলে
+  save_total_limit: 2
+  bf16: false             # CPU-তে float32
+  fp16: false
+  num_proc: 1
+  seed: 1234
+sandbox:
+  backend: local          # নিজের PC-তে, শুধু Python; ILMA_UNSAFE_LOCAL_SANDBOX=1 লাগে
+  timeout_s: 10
+  workers: 2
+eval:
+  benchmarks:
+    # verify on huggingface.co: split, field names
+    - name: humanevalplus
+      hf_id: evalplus/humanevalplus
+      split: test
+      license: apache-2.0
+      format: benchmark
+      fields: {prompt: prompt, tests: test, entry_point: entry_point, reference: canonical_solution}
+    # entry_point নেই: উত্তরের কোডই পুরো প্রোগ্রাম, test function-কে নাম ধরে ডাকে
+    # verify on huggingface.co: split, field names (test_imports লাগলে test-এর সাথে জুড়তে হবে)
+    - name: mbppplus
+      hf_id: evalplus/mbppplus
+      split: test
+      license: apache-2.0
+      format: benchmark
+      fields: {prompt: prompt, tests: test, reference: code}
+    # ১৮টা ভাষা; lua, d, rkt, scala-র runner নেই, তাই report-এ "not measured"
+    # verify on huggingface.co: subset names, split, field names
+  models: [base, sft]
+  max_problems: 40        # প্রতি benchmark-এ ৪০টা প্রশ্ন, CPU-তে প্রায় এক-দুই ঘণ্টা
+  max_tokens: 512
+  engine: hf
+  bangla_set: null        # বাংলা প্রশ্ন বাদ (CPU-তে ধীর; বাংলা ডেটাও নেই)
+  loss_max_rows: 50
+  loss_batch_size: 1
+  seed: 1234
+  gate:
+    max_drop_points: 5.0   # অল্প প্রশ্নে সংখ্যা বেশি ওঠানামা করে
+    min_avg_gain: 0.0
+    max_loss_increase: 0.05
+    min_loss_rows: 10
+    min_problems: 20
+    reference_min_pass: 0.95
+export:
+  model_name: ilma-laptop:0.1
+  quant: Q8_0
+  create: true             # এই PC-তে ollama আছে: `ollama create` আর একটা ছোট পরীক্ষা

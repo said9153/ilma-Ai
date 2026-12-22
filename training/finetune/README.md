@@ -366,6 +366,31 @@ https://colab.research.google.com/github/said9153/ilma-Ai/blob/claude/vigilant-h
 - Kaggle-এর সাথে পার্থক্য: GPU একটা, তাই সাহায্যকারী মডেল `Qwen2.5-Coder-7B-Instruct-AWQ` (৪-bit); sandbox workers 2। বাকি সীমা Kaggle-এর মতোই।
 - ফ্রি Colab-এ দিনে GPU সময় সীমিত, আর কখন কাটবে বলা যায় না; সময় শেষ হলে পরদিন একই `PART` আবার চালান।
 
+## নিজের PC-তে (GPU ছাড়া) ছোট রান
+
+GPU না থাকলে শেখার জন্য `configs/laptop.yaml`: সবচেয়ে ছোট মডেল (Qwen2.5-Coder-0.5B), প্রায় ১৮০০ উদাহরণ, শুধু CPU। বাংলা অনুবাদ আর DPO বাদ (তাদের বড় মডেল CPU-তে চলে না), eval শুধু Python-এ ৪০টা করে প্রশ্নে। মান বেশি বাড়বে না; পুরো pipeline নিজের চোখে দেখা আর একটা ছোট `ilma-laptop:0.1` বানানো এর উদ্দেশ্য।
+
+```bash
+cd ~/ilma-Ai/training && python3 -m venv .venv && . .venv/bin/activate
+```
+
+```bash
+pip install torch --index-url https://download.pytorch.org/whl/cpu && pip install -r finetune/requirements.txt "transformers>=5.0" "trl>=1.20" "peft>=0.22" accelerate datasets
+```
+
+```bash
+export HF_TOKEN=আপনার-token
+```
+
+```bash
+ILMA_UNSAFE_LOCAL_SANDBOX=1 SKIP_IMAGES=1 ONLY="data sft eval" bash finetune/run_all.sh finetune/configs/laptop.yaml
+```
+
+- সময়: ৮ GB RAM-এর সাধারণ laptop-এ sft কয়েক ঘণ্টা, eval এক-দুই ঘণ্টা। PC বন্ধ করলে আবার একই command: sft শেষ checkpoint থেকে চলে (`FROM=sft` দিলে data আবার হয় না)।
+- `ONLY` দিয়ে শুধু বাছাই করা ধাপ চলে; ক্রম সবসময় pipeline-এর।
+- eval-এর gate পাস করলে export: llama.cpp নামিয়ে (`git clone --depth 1 -b <tag> https://github.com/ggml-org/llama.cpp ~/llama.cpp && pip install ~/llama.cpp/gguf-py sentencepiece protobuf`), তারপর `LLAMA_CPP_DIR=~/llama.cpp ONLY=export bash finetune/run_all.sh finetune/configs/laptop.yaml`। PC-তে ollama থাকলে `ilma-laptop:0.1` নিজেই তৈরি হয়।
+- sandbox `local`: model-এর লেখা Python কোড আপনার PC-তেই চলে (নেটওয়ার্ক বন্ধ করে, token লুকিয়ে)। শুধু নিজের train করা মডেলের জন্য।
+
 ## Test
 
 GPU বা ইন্টারনেট ছাড়াই চলে:
