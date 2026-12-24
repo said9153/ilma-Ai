@@ -338,11 +338,23 @@ docker compose exec ollama ollama create ilma-spark:1.0 -f /tmp/ilma/Modelfile
 
 1. kaggle.com-এ **Create → New Notebook → File → Import Notebook** দিয়ে `ilma_kaggle.ipynb` তুলুন (GitHub link দিয়েও হয়)।
 2. notebook-এর প্রথম লেখায় যা বলা আছে: ফোন verify, **GPU T4 x2**, **Internet On**, **Secrets**-এ `HF_TOKEN`।
-3. তিন ভাগে চালান, প্রতিবার **Save Version → Save & Run All**:
-   - `PART = 1`: data → bangla → sft
-   - `PART = 2`: problems → sample → execute → dpo (আগের version Add Input-এ)
-   - `PART = 3`: eval → export (আগের version Add Input-এ, `LLAMA_CPP_REF`-এ llama.cpp-র tag)
-4. শেষে Output-এর `ilma-run/export` থেকে `.gguf` আর `Modelfile` নামিয়ে উপরের "VPS-এ নেওয়া" ধাপ।
+3. চার ভাগে চালান, প্রতিবার **Save Version → Save & Run All**:
+   - `PART = 1`: data → bangla (বাংলা, Banglish আর হিন্দি উদাহরণ লেখানো)
+   - `PART = 2`: sft (আগের version Add Input-এ)
+   - `PART = 3`: problems → sample → execute → dpo (আগের version Add Input-এ)
+   - `PART = 4`: eval → export (আগের version Add Input-এ, `LLAMA_CPP_REF`-এ llama.cpp-র tag)
+4. শেষে Output-এর `ilma-run/export` থেকে `.gguf` আর `Modelfile` নামিয়ে নিজের PC-তে `ollama create ilma-spark:1.0 -f Modelfile`।
+
+### কোন ভাষায় কত উদাহরণ (`bangla.languages`)
+
+`bangla` ধাপ SFT উদাহরণের একটা অংশের প্রশ্ন আর ব্যাখ্যা অন্য ভাষায় নতুন করে লেখায়, কোড হুবহু রেখে।
+kaggle.yaml-এ: `bn: 0.08` (বাংলা লিপি), `banglish: 0.08` (বাংলা কথা ইংরেজি অক্ষরে), `hi: 0.03` (হিন্দি)।
+প্রতিটা উদাহরণ একটাই ভাষায়; id-র শেষে `#bn`, `#bl` বা `#hi`। যাচাই:
+- bn আর hi: কোড বাদে লেখার অন্তত `min_bangla_ratio` ভাগ অক্ষর সেই লিপির।
+- banglish: বাংলা বা দেবনাগরী লিপি প্রায় নেই, আর পরিচিত Banglish শব্দ (ami, kore, ache, hobe, theke…) অন্তত ২টা ও শব্দের ১৫%।
+
+`languages` না দিলে আগের মতো শুধু বাংলা, `share` দিয়ে। `bangla/review.md`-তে প্রতিটা ভাষার নমুনা পড়ে দেখুন।
+eval-এর gate এখনো শুধু বাংলা লিপির প্রশ্ন দিয়ে মেলায়; Banglish আর হিন্দির আলাদা পরীক্ষা পরে।
 
 spark.yaml-এর তুলনায় যা কম:
 - ডেটা কম (প্রতি dataset `max_rows`), sft ১ epoch, `max_length` 2048: পুরো spark রানের চেয়ে কম শিখবে।

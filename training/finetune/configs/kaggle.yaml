@@ -16,7 +16,8 @@ work_dir: /kaggle/working/ilma-run   # Kaggle এই ফোল্ডারটা
 system_prompt: >-
   You are Ilma Spark in Ilma Code mode: a senior software engineer from the Ilma AI family.
   Write correct, complete, production-quality code in any programming language, explain it
-  clearly, and answer in the same language the user writes in (Bengali, English, Banglish or any other).
+  clearly, and answer in the same language and script the user writes in: Bengali script stays Bengali,
+  Banglish (Bengali in English letters) stays Banglish, Hindi stays Hindi, English stays English.
 
 # প্রথম আসল রানে pipeline নিজেই প্রতিটা লাইসেন্স dataset card-এর সাথে মিলিয়ে দেখবে।
 # field-এর নাম ভুল হলে report-এ skipped_malformed বড় দেখাবে।
@@ -139,7 +140,12 @@ sft:
 # খরচ: share 0.05 মানে ~১০ লাখ উদাহরণের ~৫০ হাজারটা 32B মডেল দিয়ে নতুন করে লেখা,
 # GPU-তে কয়েক ঘণ্টা। প্রথম review.md পড়ে ভালো লাগলে তবেই বাড়াবেন।
 bangla:
-  share: 0.05
+  share: 0.05             # languages থাকলে ব্যবহার হয় না
+  # কোন ভাষায় SFT উদাহরণের কত ভাগ নতুন করে লেখা হবে (কোড হুবহু থাকে, প্রতিটা উদাহরণ একটাই ভাষায়)
+  languages:
+    bn: 0.08              # বাংলা লিপি
+    banglish: 0.08        # বাংলা কথা, ইংরেজি অক্ষরে ("ei code ta ki kore?")
+    hi: 0.03              # হিন্দি (দেবনাগরী)
   model: Qwen/Qwen2.5-Coder-7B-Instruct   # 32B Kaggle-এ আঁটে না; বাংলা একটু দুর্বল হবে, review.md পড়ে দেখুন
   min_bangla_ratio: 0.5   # কোড বাদে লেখার অন্তত অর্ধেক অক্ষর বাংলা হতে হবে
   max_tokens: 2048

@@ -84,3 +84,19 @@ def test_laptop_config_fits_a_cpu():
     assert cfg.eval.engine == "hf" and cfg.eval.models == ["base", "sft"] and cfg.eval.bangla_set is None
     assert all(not b.subsets for b in cfg.eval.benchmarks) and cfg.eval.max_problems
     assert cfg.export.quant == "Q8_0" and cfg.export.model_name == "ilma-laptop:0.1"
+
+
+def test_kaggle_writes_bengali_banglish_and_hindi():
+    cfg = load_config(TRAINING / "finetune" / "configs" / "kaggle.yaml")
+    assert set(cfg.bangla.languages) == {"bn", "banglish", "hi"}
+    assert cfg.bangla.languages["banglish"] >= cfg.bangla.languages["hi"]
+    assert "same language and script" in cfg.system_prompt and "Banglish" in cfg.system_prompt
+
+
+def test_kaggle_has_four_parts_with_language_rewrite_alone_in_part_one():
+    tree = ast.parse("\n".join(code_cells("kaggle")))
+    parts = next(ast.literal_eval(n.value) for n in ast.walk(tree)
+                 if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "PARTS")
+    assert parts == {1: ("data", "bangla"), 2: ("sft", "sft"), 3: ("problems", "dpo"), 4: ("eval", "export")}
+    src = "\n".join(code_cells("kaggle"))
+    assert "PART == 4" in src and "VPS" not in src
