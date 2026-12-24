@@ -81,7 +81,9 @@ class BanglaConfig:
     """উত্তরের ব্যাখ্যা বাংলায় লেখানোর সেটিং (কোড অপরিবর্তিত)।"""
     share: float = 0.05
     model: str = "Qwen/Qwen2.5-Coder-32B-Instruct"
-    min_bangla_ratio: float = 0.5
+    min_bangla_ratio: float = 0.5  # bn আর hi: কোড বাদে লেখার অন্তত এত ভাগ অক্ষর সেই লিপির
+    # কোন ভাষায় কত ভাগ লেখানো হবে (bn, banglish, hi); ফাঁকা হলে শুধু bn, share দিয়ে
+    languages: dict[str, float] = field(default_factory=dict)
     max_tokens: int = 2048
     review_samples: int = 30
     chunk_size: int = 2000  # এতগুলো উদাহরণ শেষ হলেই ফাইলে লেখা হয়, crash হলেও হারায় না
@@ -177,6 +179,7 @@ class GateConfig:
     reference_min_pass: float = 0.95  # benchmark-এর নিজের সমাধান এর কম pass করলে harness ভাঙা
 
 
+BANGLA_LANGUAGES = ("bn", "banglish", "hi")
 BANGLA_SET = Path(__file__).parent / "eval" / "bangla_set.jsonl"
 
 
@@ -413,6 +416,11 @@ def load_config(path: str | Path) -> Config:
     bangla = _sub(BanglaConfig, raw.get("bangla"), "bangla")
     if not 0 <= bangla.share <= 1:
         raise ConfigError(f"bangla.share must be in [0, 1], got {bangla.share}")
+    langs = bangla.languages
+    if not isinstance(langs, dict) or set(langs) - set(BANGLA_LANGUAGES):
+        raise ConfigError(f"bangla.languages must map some of {BANGLA_LANGUAGES} to a share, got {langs!r}")
+    if any(not isinstance(v, (int, float)) or not 0 <= v <= 1 for v in langs.values()) or sum(langs.values()) > 1:
+        raise ConfigError("bangla.languages: each share must be in [0, 1] and together at most 1")
     if not 0 <= bangla.min_bangla_ratio <= 1:
         raise ConfigError(f"bangla.min_bangla_ratio must be in [0, 1], got {bangla.min_bangla_ratio}")
     if bangla.max_tokens < 1 or bangla.review_samples < 0:

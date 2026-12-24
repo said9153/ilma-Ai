@@ -242,3 +242,12 @@ def test_fp16_option_and_conflict(tmp_path):
         load_config(write(tmp_path, extra="sft: {bf16: true, fp16: true}"))
     with pytest.raises(ConfigError, match="bf16 and .*fp16"):
         load_config(write(tmp_path, extra="dpo: {bf16: true, fp16: true}"))
+
+
+def test_bangla_languages(tmp_path):
+    cfg = load_config(write(tmp_path, extra="bangla: {languages: {bn: 0.08, banglish: 0.08, hi: 0.03}}"))
+    assert cfg.bangla.languages == {"bn": 0.08, "banglish": 0.08, "hi": 0.03}
+    assert load_config(write(tmp_path)).bangla.languages == {}
+    for bad in ("{fr: 0.1}", "{bn: 1.5}", "{bn: 0.6, hi: 0.6}", "[bn]"):
+        with pytest.raises(ConfigError, match="bangla.languages"):
+            load_config(write(tmp_path, extra=f"bangla: {{languages: {bad}}}"))
