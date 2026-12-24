@@ -196,3 +196,78 @@ def test_vllm_settings_come_from_config(make_config, monkeypatch):
     assert seen == {"model": cfg.bangla.model, "tensor_parallel_size": 2, "max_model_len": 4096,
                     "gpu_memory_utilization": 0.85}
     assert gen(["a", "b"]) == ["ok", None]
+
+
+BL = f"{CODE}\nei code ta 1 print kore, khub sohoj ekta udahoron."
+BL_Q = "ei code ta ki kore?"
+HI = f"{CODE}\nयह कोड एक प्रिंट करता है, बहुत आसान उदाहरण।"
+HI_Q = "यह कोड क्या करता है?"
+
+
+def multi(prompt):
+    """প্রতিটা ভাষার prompt-এ সেই ভাষার ঠিক উত্তর।"""
+    q = "QUESTION:\n" in prompt
+    if "Banglish" in prompt:
+        return BL_Q if q else BL
+    if "Hindi" in prompt:
+        return HI_Q if q else HI
+    return BN_Q if q else BN
+
+
+def setup_multi(make_config, write_rows, n, langs="{bn: 0.4, banglish: 0.4, hi: 0.2}"):
+    write_rows("data/sft.jsonl", [row(i) for i in range(n)])
+    return load_config(make_config(f"bangla: {{languages: {langs}, review_samples: 5}}"))
+
+
+def test_languages_each_get_their_own_examples(make_config, write_rows):
+    cfg = setup_multi(make_config, write_rows, 10)
+    report = run_bangla(cfg, Fake(multi))
+    rows = out(cfg)
+    assert report.selected == 10 and report.kept == 10
+    assert report.by_language == {"bn": 4, "banglish": 4, "hi": 2}
+    by = {}
+    for r in rows:
+        base, tag = r["id"].rsplit("#", 1)
+        by.setdefault(tag, []).append(base)
+    assert {k: len(v) for k, v in by.items()} == {"bn": 4, "bl": 4, "hi": 2}
+    assert len({b for v in by.values() for b in v}) == 10  # একই উদাহরণ দুই ভাষায় না
+    bl = next(r for r in rows if r["id"].endswith("#bl"))
+    assert bl["source"] == "s+banglish" and bl["messages"][-1]["content"] == BL and bl["messages"][1]["content"] == BL_Q
+    hi = next(r for r in rows if r["id"].endswith("#hi"))
+    assert hi["source"] == "s+hindi" and hi["messages"][-1]["content"] == HI
+
+
+def test_banglish_rejects_plain_english_and_bengali_script(make_config, write_rows):
+    cfg = setup_multi(make_config, write_rows, 2, "{banglish: 1.0}")
+    report = run_bangla(cfg, Fake(lambda p: BL_Q if "QUESTION:\n" in p else f"{CODE}\nThis prints one, a very simple example."))
+    assert report.not_bangla == 2 and out(cfg) == []
+    cfg = setup_multi(make_config, write_rows, 2, "{banglish: 1.0}")
+    report = run_bangla(cfg, Fake(both))
+    assert report.kept == 0
+
+
+def test_language_prompts_name_their_script(make_config, write_rows):
+    cfg = setup_multi(make_config, write_rows, 3, "{banglish: 0.34, hi: 0.66}")
+    fake = Fake(multi)
+    run_bangla(cfg, fake)
+    bl = [p for p in fake.prompts if "Banglish" in p]
+    hi = [p for p in fake.prompts if "Hindi" in p]
+    assert len(bl) == 2 and len(hi) == 4
+    assert all("English (Latin) letters" in p and "exactly as is" in p for p in bl)
+    assert all("Devanagari" in p for p in hi)
+
+
+def test_rerun_skips_done_rows_in_every_language(make_config, write_rows):
+    cfg = setup_multi(make_config, write_rows, 10)
+    run_bangla(cfg, Fake(multi))
+    second = Fake(multi)
+    report = run_bangla(cfg, second)
+    assert second.prompts == [] and report.already_done == 10 and len(out(cfg)) == 10
+    md = (cfg.work_dir / "bangla" / "review.md").read_text(encoding="utf-8")
+    assert "#bl" in md and "#hi" in md
+
+
+def test_shares_never_pick_more_than_there_is(make_config, write_rows):
+    cfg = setup_multi(make_config, write_rows, 3, "{bn: 0.5, banglish: 0.5}")
+    report = run_bangla(cfg, Fake(multi))
+    assert report.selected <= 3 and len({r["id"].rsplit("#", 1)[0] for r in out(cfg)}) == report.kept
