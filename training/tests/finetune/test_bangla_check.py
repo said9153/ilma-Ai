@@ -86,3 +86,17 @@ def test_is_language_per_target():
     assert not is_language(ENGLISH, "banglish", 0.5)
     assert not is_language("এই ফাংশন ami kore তালিকা থেকে বাদ দেয়", "banglish", 0.5)
     assert not is_language(ENGLISH, "hi", 0.5) and not is_language(BANGLISH, "bn", 0.5)
+
+
+def test_casual_banglish_spellings_pass():
+    from finetune.bangla.check import is_language
+    for text in ("list sort korar upay ki?", "Python e list reverse kemne kori?",
+                 "ami eta korsi kintu valo kaj kortese na", "error ase, kno hoise bujhtesi na"):
+        assert is_language(text, "banglish", 0.5), text
+
+
+def test_short_tokens_alone_do_not_make_english_banglish():
+    from finetune.bangla.check import is_language
+    assert not is_language("Use a hash map: ta, ti, ar values are stored, then er is computed. Ke is the key.",
+                           "banglish", 0.5)
+    assert not is_language("Sort it in place?", "banglish", 0.5)

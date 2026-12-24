@@ -85,6 +85,7 @@ class BanglaReport:
     truncated: int = 0
     already_done: int = 0
     by_language: dict[str, int] = field(default_factory=dict)  # ভাষা → কয়টা রাখা হল
+    rejected_by_language: dict[str, int] = field(default_factory=dict)  # ভাষা → কয়টা বাদ পড়ল
 
 
 def _question_index(ex: Example) -> int | None:
@@ -198,6 +199,7 @@ def run_bangla(cfg: Config, generate: Generate) -> BanglaReport:
                        or _problem(ex.answer(), a_reply, lang, bc.min_bangla_ratio))
             if problem:
                 setattr(report, problem, getattr(report, problem) + 1)
+                report.rejected_by_language[lang] = report.rejected_by_language.get(lang, 0) + 1
             else:
                 kept.append(_rewritten(ex, lang, q_reply.strip(), a_reply.strip()))
                 report.by_language[lang] = report.by_language.get(lang, 0) + 1

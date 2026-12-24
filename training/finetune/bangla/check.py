@@ -42,6 +42,9 @@ hochchhe ache achhe nei ki keno kivabe kibhabe kothay kokhon jodi tahole kintu a
 moto mane shudhu sudhu abar tarpor tokhon notun purono dey deya dite nite niye nao bole bolo dekho
 dekhun likhte likho chalao chalan lage lagbe jay jabe pare parbe thakbe thake thik bhul bhalo
 ekhane okhane kaj er te ke
+korsi korchi korar kori korbi kortesi kortese korlam ase nai valo vul kno kemne ekhon dorkar
+karon jate kono shob sob hoise lagse upay bujhtesi bujhi bujhte bujhchi parsi parchi parina dekhte jani
+chai chaile ashche ashe
 """.split())
 _WORD = re.compile(r"[a-z]+")
 
@@ -63,7 +66,9 @@ def is_language(text: str, lang: str, min_ratio: float) -> bool:
         if bangla_ratio(text) >= 0.05 or devanagari_ratio(text) >= 0.05:
             return False
         hits, share = banglish_score(text)
-        return hits >= 2 and share >= 0.15
+        # ta, ke, er-এর মতো ছোট শব্দ ইংরেজিতেও আসে, তাই অন্তত একটা ৩+ অক্ষরের Banglish শব্দ লাগে
+        strong = sum(w in BANGLISH_WORDS and len(w) >= 3 for w in _WORD.findall(split_prose(text).lower()))
+        return strong >= 1 and hits >= 2 and share >= 0.15
     raise ValueError(f"unknown language: {lang}")
 
 

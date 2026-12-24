@@ -271,3 +271,10 @@ def test_shares_never_pick_more_than_there_is(make_config, write_rows):
     cfg = setup_multi(make_config, write_rows, 3, "{bn: 0.5, banglish: 0.5}")
     report = run_bangla(cfg, Fake(multi))
     assert report.selected <= 3 and len({r["id"].rsplit("#", 1)[0] for r in out(cfg)}) == report.kept
+
+
+def test_report_counts_rejections_per_language(make_config, write_rows):
+    cfg = setup_multi(make_config, write_rows, 4, "{bn: 0.5, banglish: 0.5}")
+    report = run_bangla(cfg, Fake(lambda p: (BN_Q if "QUESTION:\n" in p else BN) if "Banglish" not in p
+                                  else (BL_Q if "QUESTION:\n" in p else f"{CODE}\nThis prints one.")))
+    assert report.by_language == {"bn": 2} and report.rejected_by_language == {"banglish": 2}
