@@ -1,4 +1,4 @@
-// CodyZen — Chat আর Code স্ক্রিন (হোমের কার্ড থেকে খোলে)
+// Ilma AI — Chat আর Code স্ক্রিন (হোমের কার্ড থেকে খোলে)
 
 import 'package:material_ui/material_ui.dart';
 
@@ -32,7 +32,7 @@ class ChatScreen extends StatefulWidget {
 class _ChatScreenState extends State<ChatScreen> {
   final _input = TextEditingController();
   final _scroll = ScrollController();
-  late final CodyZenApi _api = CodyZenApi(
+  late final IlmaApi _api = IlmaApi(
     widget.app.store.server,
   ); // নিজের connection, যাতে থামানো যায়
   Chat? _current;
@@ -105,14 +105,30 @@ class _ChatScreenState extends State<ChatScreen> {
         history,
         model: app.selectedModel,
         mode: chat.mode,
-        onModel: (name) => setState(() => reply.model = name),
+        web: app.useWeb && app.webEnabled,
+        think: app.useThink,
       );
-      await for (final delta in stream) {
+      await for (final ev in stream) {
         if (!mounted) return;
-        setState(() => reply.content += delta);
+        setState(() {
+          switch (ev) {
+            case ModelEvent(:final name):
+              reply.model = name;
+            case StatusEvent(:final kind, :final text):
+              final icon =
+                  {'plan': '🧭', 'search': '🔎', 'read': '📄'}[kind] ?? 'ℹ️';
+              reply.status = '$icon $text';
+            case SourcesEvent(:final sources):
+              reply.sources = sources;
+            case ThinkingEvent(:final text):
+              reply.thinking = (reply.thinking ?? '') + text;
+            case DeltaEvent(:final text):
+              reply.content += text;
+          }
+        });
         _scrollDown();
       }
-    } on CodyZenException catch (e) {
+    } on IlmaException catch (e) {
       if (reply.content.isEmpty) {
         reply.content = '⚠️ ${e.message}';
         reply.error = true;
@@ -120,6 +136,7 @@ class _ChatScreenState extends State<ChatScreen> {
         reply.content += '\n\n⚠️ ${e.message}';
       }
     } finally {
+      reply.status = null;
       if (reply.content.isEmpty) {
         reply.content = '(Stopped)';
         reply.error = true;
@@ -228,7 +245,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   const SizedBox(width: 5),
                   Flexible(
                     child: Text(
-                      isCode ? 'CodyZen Code' : 'CodyZen Chat',
+                      isCode ? 'Ilma Code' : 'Ilma Chat',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -313,10 +330,60 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  Widget _tool(CzColors c, String label, bool on, ValueChanged<bool> onTap) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: Semantics(
+        button: true,
+        toggled: on,
+        child: GestureDetector(
+          onTap: () => onTap(!on),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: on ? c.accent.withAlpha(40) : c.panel2,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: on ? c.accent : c.border),
+            ),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 13,
+                color: on ? c.accentText : c.muted,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _composer(CzColors c) {
     final canSend = _input.text.trim().isNotEmpty;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8, left: 4),
+            child: Row(
+              children: [
+                if (app.webEnabled) _tool(c, '🌐 Web', app.useWeb, app.setWeb),
+                _tool(c, '🧠 Think', app.useThink, app.setThink),
+              ],
+            ),
+          ),
+          _composerBox(c, canSend),
+        ],
+      ),
+    );
+  }
+
+  Widget _composerBox(CzColors c, bool canSend) {
+    return SizedBox(
+      width: double.infinity,
       child: Container(
         decoration: BoxDecoration(
           color: c.panel2,
@@ -344,7 +411,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 decoration: InputDecoration(
                   hintText: isCode
                       ? 'Describe the project you want…'
-                      : 'Message CodyZen…',
+                      : 'Message Ilma AI…',
                   hintStyle: TextStyle(color: c.muted),
                   border: InputBorder.none,
                 ),
@@ -459,7 +526,7 @@ class _ModelPicker extends StatelessWidget {
             ),
             const SizedBox(width: 5),
             Text(
-              app.currentModel?.shortName ?? 'CodyZen',
+              app.currentModel?.shortName ?? 'Ilma AI',
               style: TextStyle(
                 fontWeight: FontWeight.w700,
                 color: c.text,
@@ -526,7 +593,7 @@ class _Empty extends StatelessWidget {
         const SizedBox(height: 6),
         Text(
           code
-              ? 'Describe your project. CodyZen plans it, writes every file with a README, and lets you run it.'
+              ? 'Describe your project. Ilma AI plans it, writes every file with a README, and lets you run it.'
               : 'Chat about anything, learn to code step by step, or build a small game and play it here.',
           textAlign: TextAlign.center,
           style: TextStyle(color: c.muted, height: 1.45),

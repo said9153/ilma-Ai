@@ -1,11 +1,16 @@
 # গোপন সেটিং — কখনো git-এ দেবেন না
 .env
+.env.*
+!.env.example
+
+# Python
 __pycache__/
 *.pyc
-.env
-.env.*
 venv/
 .venv/
-__pycache__/
+
+# Node
 node_modules/
+
+# Logs
 *.log

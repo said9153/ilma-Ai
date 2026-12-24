@@ -1,7 +1,7 @@
-import 'package:codyzen_app/app_state.dart';
-import 'package:codyzen_app/main.dart';
-import 'package:codyzen_app/store.dart';
-import 'package:codyzen_app/theme.dart';
+import 'package:ilma_ai/app_state.dart';
+import 'package:ilma_ai/main.dart';
+import 'package:ilma_ai/store.dart';
+import 'package:ilma_ai/theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -26,12 +26,12 @@ void main() {
 
         final app = await _app();
         app.setTheme(theme);
-        await tester.pumpWidget(CodyZenApp(app: app));
+        await tester.pumpWidget(IlmaApp(app: app));
         await tester.pump(const Duration(milliseconds: 200));
 
         expect(find.text('Welcome Back,'), findsOneWidget);
         expect(find.text('Said 👋'), findsOneWidget);
-        expect(find.text('CodyZen Chat'), findsOneWidget);
+        expect(find.text('Ilma Chat'), findsOneWidget);
 
         await tester.tap(find.text('Projects'));
         await tester.pump(const Duration(milliseconds: 300));
@@ -43,7 +43,7 @@ void main() {
 
         await tester.tap(find.text('Settings'));
         await tester.pump(const Duration(milliseconds: 300));
-        expect(find.text('Make CodyZen yours.'), findsOneWidget);
+        expect(find.text('Make Ilma AI yours.'), findsOneWidget);
 
         await tester.tap(find.text('Home'));
         await tester.pump(const Duration(milliseconds: 300));

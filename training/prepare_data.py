@@ -1,9 +1,9 @@
 """
-CodyZen AI — ট্রেনিং ডেটা জোগাড়
+Ilma AI — ট্রেনিং ডেটা জোগাড়
 
 আপনার কম্পিউটারে Python install করা থাকলে তার সাথে হাজার হাজার লাইনের
 আসল, ভালো মানের Python কোড আসে (Python Standard Library)। এই স্ক্রিপ্ট
-সেই কোড data/stdlib/ ফোল্ডারে কপি করে, যাতে CodyZen আসল কোড থেকে শিখতে পারে।
+সেই কোড data/stdlib/ ফোল্ডারে কপি করে, যাতে Ilma AI আসল কোড থেকে শিখতে পারে।
 
 ব্যবহার:
   python prepare_data.py              # ডিফল্ট ~২ MB কোড
@@ -37,7 +37,7 @@ def main():
         count += 1
 
     print(f"{count}টা ফাইল কপি হয়েছে ({total / 1024 / 1024:.1f} MB) → {OUT_DIR}")
-    print("এখন চালান:  python codyzen_mini_gpt.py train")
+    print("এখন চালান:  python ilma_mini_gpt.py train")
 
 
 if __name__ == "__main__":

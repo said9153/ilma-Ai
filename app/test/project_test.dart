@@ -1,5 +1,5 @@
-import 'package:codyzen_app/api.dart';
-import 'package:codyzen_app/project.dart';
+import 'package:ilma_ai/api.dart';
+import 'package:ilma_ai/project.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const answer = '''প্ল্যান

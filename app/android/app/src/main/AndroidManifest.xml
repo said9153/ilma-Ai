@@ -1,8 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- CodyZen সার্ভারের সাথে কথা বলতে ইন্টারনেট লাগে -->
+    <!-- Ilma AI সার্ভারের সাথে কথা বলতে ইন্টারনেট লাগে -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="CodyZen AI"
+        android:label="Ilma AI"
         android:usesCleartextTraffic="true"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">

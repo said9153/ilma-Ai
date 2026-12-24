@@ -1,0 +1,53 @@
+# fine-tune pipeline-এর test: প্রতিটা push আর PR-এ চলে, GPU বা ইন্টারনেট ছাড়াই
+name: Fine-tune tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml datasketch pytest
+      - name: Check run_all.sh
+        run: bash -n training/finetune/run_all.sh && shellcheck training/finetune/run_all.sh
+      - working-directory: training
+        run: python -m pytest -q
+
+  # torch, TRL, PEFT সহ সব test (ছোট random মডেল দিয়ে CPU-তে SFT চলে)
+  train-tests:
+    runs-on: ubuntu-latest
+    env:
+      HF_HUB_OFFLINE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --index-url https://download.pytorch.org/whl/cpu torch
+      - run: pip install "transformers>=5.0" "trl>=1.20" "peft>=0.22" "accelerate>=1.0" "tokenizers>=0.20" datasets pyyaml datasketch pytest
+      - working-directory: training
+        run: python -m pytest -q
+
+  # আসল Docker container-এ ১৭টা ভাষার কোড চালিয়ে sandbox-এর test (network বন্ধ, root নয়, timeout হলে container মুছে যায়)
+  sandbox-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml datasketch pytest
+      - name: Pull language images
+        working-directory: training
+        run: |
+          python -c "from finetune.sandbox.runners import RUNNERS, image_ref; print('\n'.join(sorted({image_ref(r, 'docker.io/library') for r in RUNNERS.values()})))" | xargs -n1 docker pull -q
+      - working-directory: training
+        env:
+          ILMA_DOCKER_TESTS: "1"
+        run: python -m pytest tests/finetune/test_backend.py tests/finetune/test_harness.py tests/finetune/test_eval_program.py -q

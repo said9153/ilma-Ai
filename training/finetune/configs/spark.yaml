@@ -1,0 +1,279 @@
+# Ilma Spark 1.0: Qwen2.5-Coder-1.5B-Instruct-এর ওপর fine-tune
+# GPU মেশিনে চালান:  python -m finetune data --config finetune/configs/spark.yaml
+
+name: spark
+base_model: Qwen/Qwen2.5-Coder-1.5B-Instruct
+work_dir: ../../runs/spark
+
+# সার্ভারের (server/main.py) Code মোডের পরিচয়ের সাথে মিলিয়ে রাখা
+system_prompt: >-
+  You are Ilma Spark in Ilma Code mode: a senior software engineer from the Ilma AI family.
+  Write correct, complete, production-quality code in any programming language, explain it
+  clearly, and answer in the same language the user writes in (Bengali, English, Banglish or any other).
+
+# প্রথম আসল রানে pipeline নিজেই প্রতিটা লাইসেন্স dataset card-এর সাথে মিলিয়ে দেখবে।
+# field-এর নাম ভুল হলে report-এ skipped_malformed বড় দেখাবে।
+datasets:
+  # verify on huggingface.co: license, split, field names
+  - name: opencoder-sft
+    hf_id: OpenCoder-LLM/opc-sft-stage2
+    subsets: [educational_instruct, evol_instruct, mceval_instruct, package_instruct]
+    split: train
+    license: mit
+    format: instruction
+    fields: {instruction: instruction, response: output}
+  # verify on huggingface.co: license, split, field names
+  - name: magicoder-oss
+    hf_id: ise-uiuc/Magicoder-OSS-Instruct-75K
+    split: train
+    license: mit
+    format: instruction
+    fields: {instruction: problem, response: solution}
+  # verify on huggingface.co: license, split, field names
+  - name: commitpackft
+    hf_id: bigcode/commitpackft
+    subsets: [python, javascript, java, go, rust, ruby, php]   # প্রতি ভাষা আলাদা config; নাম না মিললে log-এ আসল নামগুলোর তালিকা আসে
+    split: train
+    license: mit
+    format: commit
+    fields: {message: message, old: old_contents, new: new_contents, lang: lang}
+  # verify on huggingface.co: license, split, field names
+  - name: self-oss-instruct
+    hf_id: bigcode/self-oss-instruct-sc2-exec-filter-50k
+    split: train
+    license: odc-by
+    format: instruction
+    fields: {instruction: instruction, response: response}
+
+# এগুলোর প্রশ্ন ট্রেনিং ডেটা থেকে বাদ যাবে, যাতে মূল্যায়নের score সৎ থাকে।
+# এগুলো দিয়ে ট্রেনিং হয় না, তাই লাইসেন্স যাচাই হয় না; license শুধু তথ্যের জন্য।
+eval_sets:
+  # verify on huggingface.co: split, field names
+  - name: humaneval
+    hf_id: openai/openai_humaneval
+    split: test
+    license: mit
+    format: instruction
+    fields: {instruction: prompt, response: canonical_solution}
+  # MBPP+ sanitized সেট MBPP-র সব split থেকে আসে, তাই সবগুলো
+  # verify on huggingface.co: split, field names
+  - name: mbpp
+    hf_id: google-research-datasets/mbpp
+    split: [train, validation, test, prompt]
+    license: cc-by-4.0
+    format: instruction
+    fields: {instruction: text, response: code}
+  # verify on huggingface.co: split, field names
+  - name: humanevalplus
+    hf_id: evalplus/humanevalplus
+    split: test
+    license: apache-2.0
+    format: instruction
+    fields: {instruction: prompt, response: canonical_solution}
+  # verify on huggingface.co: split, field names
+  - name: mbppplus
+    hf_id: evalplus/mbppplus
+    split: test
+    license: apache-2.0
+    format: instruction
+    fields: {instruction: prompt, response: code}
+  # ১৮টা ভাষায় অনুবাদ করা HumanEval আর MBPP; শুধু প্রশ্ন (prompt) আছে
+  # verify on huggingface.co: subset names, split, field names
+  - name: multipl-e
+    hf_id: nuprl/MultiPL-E
+    subsets: [humaneval-cpp, humaneval-cs, humaneval-d, humaneval-go, humaneval-java, humaneval-jl, humaneval-js, humaneval-lua, humaneval-php, humaneval-pl, humaneval-r, humaneval-rb, humaneval-rkt, humaneval-rs, humaneval-scala, humaneval-sh, humaneval-swift, humaneval-ts,
+              mbpp-cpp, mbpp-cs, mbpp-d, mbpp-go, mbpp-java, mbpp-jl, mbpp-js, mbpp-lua, mbpp-php, mbpp-pl, mbpp-r, mbpp-rb, mbpp-rkt, mbpp-rs, mbpp-scala, mbpp-sh, mbpp-swift, mbpp-ts]
+    split: test
+    license: see-dataset-card
+    format: text
+    fields: {text: prompt}
+
+clean:
+  min_chars: 20
+  max_chars: 20000
+  minhash_threshold: 0.85
+  contamination_ngram: 13
+
+mix:
+  cap_share: 0.25
+  min_examples: 2000
+  max_repeat: 3
+  val_fraction: 0.01
+  seed: 1234
+
+# SFT: LoRA দিয়ে instruction training (python -m finetune sft --config ...)
+sft:
+  lora_r: 16              # LoRA-র আকার; বড় হলে বেশি শেখে, বেশি মেমরি লাগে
+  lora_alpha: 32          # সাধারণত lora_r-এর দ্বিগুণ
+  lora_dropout: 0.05
+  target_modules: all-linear   # সব linear layer-এ LoRA
+  learning_rate: 2.0e-4
+  epochs: 2               # পুরো ডেটা কতবার দেখবে
+  batch_size: 4           # একবারে GPU-তে কতটা উদাহরণ
+  grad_accum: 8           # আসল batch = batch_size × grad_accum = 32
+  max_length: 4096        # এর চেয়ে লম্বা উদাহরণ কেটে ছোট হয়
+  warmup_ratio: 0.03
+  logging_steps: 10
+  eval_steps: 500         # কত step পরপর val loss মাপা হবে
+  save_steps: 500         # কত step পরপর checkpoint (--resume এখান থেকে চলে)
+  save_total_limit: 3     # শুধু শেষ ৩টা checkpoint রাখা হয়
+  bf16: true
+  quantize_4bit: false    # Flow (7B)-এ true: QLoRA, ২৪ GB GPU-তে চলে
+  max_steps: -1           # -1 মানে epochs অনুযায়ী চলবে
+  num_proc: 0             # tokenize-এর process; 0 মানে CPU-র অর্ধেক (বড় ডেটায়)
+  seed: 1234
+
+# বাংলা ব্যাখ্যা (python -m finetune bangla --config ...)
+# খরচ: share 0.05 মানে ~১০ লাখ উদাহরণের ~৫০ হাজারটা 32B মডেল দিয়ে নতুন করে লেখা,
+# GPU-তে কয়েক ঘণ্টা। প্রথম review.md পড়ে ভালো লাগলে তবেই বাড়াবেন।
+bangla:
+  share: 0.05
+  model: Qwen/Qwen2.5-Coder-32B-Instruct
+  min_bangla_ratio: 0.5   # কোড বাদে লেখার অন্তত অর্ধেক অক্ষর বাংলা হতে হবে
+  max_tokens: 2048
+  review_samples: 30      # review.md-তে কয়টা নমুনা, মানুষ পড়ে দেখার জন্য
+  chunk_size: 2000        # এতগুলো শেষ হলেই ফাইলে লেখা হয়; crash হলে আবার চালালে বাকিগুলো করে
+  tensor_parallel_size: 1 # 32B মডেল কয়টা GPU-তে ভাগ করে চলবে (২টা ৪৮ GB GPU হলে 2)
+  max_model_len: 8192
+  gpu_memory_utilization: 0.9
+  seed: 1234
+
+# কোড চালিয়ে দেখা (python -m finetune execute --config ...)
+# প্রতিটা সমাধান আলাদা Docker container-এ: নেটওয়ার্ক বন্ধ, root না, সীমিত CPU/RAM/সময়, শেষে মুছে ফেলা।
+sandbox:
+  backend: docker         # local শুধু test-এর জন্য, নিরাপদ না
+  registry: docker.io/library   # Docker Hub limit দিলে: public.ecr.aws/docker/library
+  timeout_s: 10           # প্রতিটা প্রোগ্রাম চলার সময়; compile-এর ভাষায় আরও কিছু যোগ হয়
+  memory_mb: 512
+  cpus: 1.0
+  pids: 128               # fork bomb আটকায়
+  tmpfs_mb: 256           # container-এর ভেতরে লেখার জায়গা (/tmp)
+  workers: 8              # একসাথে কয়টা container
+  output_chars: 2000      # stdout/stderr এর বেশি হলে শেষের অংশ রাখা হয়
+
+# পরীক্ষা (test) সহ সমস্যা (python -m finetune problems --config ...)
+# Python সমস্যা লোড হয়, চালিয়ে যাচাই হয়, তারপর বড় মডেল অন্য ভাষায় অনুবাদ করে।
+# অনুবাদ রাখা হয় শুধু যদি তার সঠিক সমাধান pass করে আর ইচ্ছা করে ভুল সমাধান fail করে।
+problems:
+  sets:
+    # verify on huggingface.co: split, field names, license
+    - name: opc-educational
+      hf_id: OpenCoder-LLM/opc-sft-stage2
+      subsets: [educational_instruct]
+      split: train
+      license: mit
+      format: problem
+      fields: {prompt: instruction, tests: testcase, entry_point: entry_point, reference: code}
+    # verify on huggingface.co: split, field names, license
+    - name: acecode
+      hf_id: TIGER-Lab/AceCode-87K
+      split: train
+      license: mit
+      format: problem
+      fields: {prompt: question, tests: test_cases}
+  languages: [javascript, typescript, java, c, c++, c#, go, rust, ruby, php, swift, dart, perl, r, julia, shell]
+  per_language: 2000      # প্রতি ভাষায় এতগুলো অনুবাদের চেষ্টা
+  model: Qwen/Qwen2.5-Coder-32B-Instruct
+  engine: vllm
+  max_tokens: 2048
+  tensor_parallel_size: 1 # 32B মডেল কয়টা GPU-তে ভাগ করে চলবে
+  max_model_len: 8192
+  gpu_memory_utilization: 0.9
+  chunk_size: 500         # এতগুলো শেষ হলেই ফাইলে লেখা হয়; crash হলে আবার চালালে বাকিগুলো করে
+  seed: 1234
+
+# SFT মডেল দিয়ে প্রতিটা সমস্যার কয়েকটা উত্তর লেখা (python -m finetune sample --config ...)
+sample:
+  n: 8                    # প্রতি সমস্যায় কয়টা উত্তর; বেশি হলে pass/fail দুটোই পাওয়ার সম্ভাবনা বাড়ে
+  temperature: 0.8
+  top_p: 0.95
+  max_tokens: 1024
+  engine: vllm
+  max_problems: null      # null মানে সব সমস্যা
+  chunk_size: 256
+  tensor_parallel_size: 1 # Flow (7B)-এ বড় হলে ২টা GPU দিলে 2
+  max_model_len: 4096
+  gpu_memory_utilization: 0.9
+  seed: 1234
+
+# pass আর fail উত্তরের জোড়া দিয়ে DPO (python -m finetune dpo --config ...)
+# SFT adapter-টাই আরও ট্রেন হয়; ফলাফল dpo/adapter (base-এর ওপর পুরো adapter)।
+dpo:
+  pairs_per_problem: 2
+  val_fraction: 0.05
+  beta: 0.1
+  learning_rate: 5.0e-6
+  epochs: 1.0
+  batch_size: 2
+  grad_accum: 8
+  max_length: 2048
+  warmup_ratio: 0.1
+  logging_steps: 10
+  eval_steps: 200
+  save_steps: 200
+  save_total_limit: 2
+  bf16: true
+  quantize_4bit: false    # Flow (7B) এক GPU-তে চালাতে true (QLoRA)
+  seed: 1234
+
+# মূল্যায়ন আর release gate (python -m finetune eval --config ...)
+# base, sft, dpo — তিনটা মডেলই একই প্রশ্নে greedy উত্তর দেয় (pass@1); উত্তর sandbox-এ test দিয়ে চলে।
+# প্রতিটা benchmark-এর hf_id উপরের eval_sets-এও আছে, তাই এগুলো কখনো training-এ ঢোকে না।
+eval:
+  benchmarks:
+    # verify on huggingface.co: split, field names
+    - name: humanevalplus
+      hf_id: evalplus/humanevalplus
+      split: test
+      license: apache-2.0
+      format: benchmark
+      fields: {prompt: prompt, tests: test, entry_point: entry_point, reference: canonical_solution}
+    # entry_point নেই: উত্তরের কোডই পুরো প্রোগ্রাম, test function-কে নাম ধরে ডাকে
+    # verify on huggingface.co: split, field names (test_imports লাগলে test-এর সাথে জুড়তে হবে)
+    - name: mbppplus
+      hf_id: evalplus/mbppplus
+      split: test
+      license: apache-2.0
+      format: benchmark
+      fields: {prompt: prompt, tests: test, reference: code}
+    # ১৮টা ভাষা; lua, d, rkt, scala-র runner নেই, তাই report-এ "not measured"
+    # verify on huggingface.co: subset names, split, field names
+    - name: multipl-e
+      hf_id: nuprl/MultiPL-E
+      subsets: [humaneval-cpp, humaneval-cs, humaneval-d, humaneval-go, humaneval-java, humaneval-jl, humaneval-js, humaneval-lua, humaneval-php, humaneval-pl, humaneval-r, humaneval-rb, humaneval-rkt, humaneval-rs, humaneval-scala, humaneval-sh, humaneval-swift, humaneval-ts,
+                mbpp-cpp, mbpp-cs, mbpp-d, mbpp-go, mbpp-java, mbpp-jl, mbpp-js, mbpp-lua, mbpp-php, mbpp-pl, mbpp-r, mbpp-rb, mbpp-rkt, mbpp-rs, mbpp-scala, mbpp-sh, mbpp-swift, mbpp-ts]
+      split: test
+      license: see-dataset-card
+      format: benchmark
+      fields: {prompt: prompt, tests: tests, stop_tokens: stop_tokens}
+  models: [base, sft, dpo]  # adapter না থাকলে সেই মডেল বাদ পড়ে
+  max_problems: null        # প্রতি benchmark × ভাষায় সর্বোচ্চ কতটা প্রশ্ন; null = সব
+  max_tokens: 1024
+  engine: vllm
+  tensor_parallel_size: 1
+  max_model_len: 4096
+  gpu_memory_utilization: 0.9
+  chunk_size: 256           # এতগুলো উত্তর একসাথে বানিয়ে, চালিয়ে, লিখে রাখা হয় (মাঝপথে থামলে আবার চালালে এখান থেকে)
+  loss_max_rows: 200        # প্রতি ভাষায় val.jsonl-এর এতগুলো সারিতে loss
+  loss_batch_size: 4
+  seed: 1234
+  # bangla_set বাদ দিলে নিজের বাংলা প্রশ্নের সেট (finetune/eval/bangla_set.jsonl) ব্যবহার হয়
+  gate:
+    max_drop_points: 2.0     # কোনো সারি (benchmark × ভাষা, বা bangla) এর বেশি নামলে fail — spec 7; প্রথম আসল রানের পর বদলান
+    min_avg_gain: 0.0        # গড় base-এর চেয়ে এর বেশি হতে হবে
+    max_loss_increase: 0.05  # কোনো ভাষার val loss এর বেশি (nats) বাড়লে fail
+    min_loss_rows: 20        # এর কম val সারির ভাষা loss নিয়মে গোনা হয় না
+    min_problems: 20         # এর কম প্রশ্নের সারি "not measured"
+    reference_min_pass: 0.95 # benchmark-এর নিজের সমাধান এর কম pass করলে harness/image ভাঙা, eval থামে
+
+# Ollama মডেল বানানো (python -m finetune export --config ...)
+# eval-এর gate পাস না করলে, বা eval-এর পরে adapter বদলালে export থেমে যায় (exit 3); জোর করার উপায় নেই।
+export:
+  model_name: ilma-spark:1.0   # server-এর .env-এ SPARK_BASE=ilma-spark:1.0
+  quant: Q8_0                  # Spark (1.5B): Q8_0; Flow (7B): Q4_K_M
+  llama_cpp_dir: null          # null = LLAMA_CPP_DIR environment variable (Dockerfile-এ /opt/llama.cpp)
+  create: true                 # এই মেশিনে ollama থাকলে `ollama create` আর একটা ছোট পরীক্ষা
+  smoke_prompt: Write a Python function that adds two numbers.
+  keep_merged: false           # merge করা ফোল্ডার রাখা (7B-তে প্রায় ১৫ GB)
+  num_ctx: 4096
+  temperature: 0.2

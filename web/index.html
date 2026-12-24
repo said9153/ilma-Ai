@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>CodyZen AI</title>
-  <meta name="description" content="CodyZen AI — your all-in-one AI platform for chatting, coding and building projects.">
+  <title>Ilma AI</title>
+  <meta name="description" content="Ilma AI — your all-in-one AI platform for chatting, coding and building projects.">
   <meta name="theme-color" content="#07051a">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/icon-192.png">
@@ -26,7 +26,7 @@
     <aside class="nav" id="nav">
       <a class="brand" href="#/home" data-link>
         <img src="assets/logo.webp" alt="" width="52" height="52">
-        <span class="brand-name"><b>Cody<i>Zen</i></b><small>AI</small></span>
+        <span class="brand-name"><b>Ilma <i>AI</i></b></span>
       </a>
 
       <nav class="nav-list" aria-label="Main">
@@ -61,7 +61,7 @@
 
         <div class="search" id="search">
           <span class="search-ic" data-icon="search"></span>
-          <input id="searchInput" type="search" placeholder="Search anything in CodyZen…" autocomplete="off" aria-label="Search">
+          <input id="searchInput" type="search" placeholder="Search anything in Ilma AI…" autocomplete="off" aria-label="Search">
           <kbd>Ctrl + K</kbd>
           <div class="search-results" id="searchResults" hidden></div>
         </div>
@@ -87,7 +87,7 @@
           <article class="hero card-glow">
             <div class="hero-copy">
               <span class="pill" id="welcomePill">Welcome back 👋</span>
-              <h1>Welcome to<br><span class="brand-text">Cody<em>Zen AI</em></span></h1>
+              <h1>Welcome to<br><span class="brand-text">Ilma <em>AI</em></span></h1>
               <p class="tagline">Smarter. Stronger. Together.</p>
               <p class="lead">Your all-in-one AI platform for chatting, coding, and building amazing things.</p>
               <div class="hero-cta">
@@ -96,7 +96,7 @@
               </div>
             </div>
             <div class="hero-art" aria-hidden="true">
-              <span class="powered"><i class="live"></i><span>Powered by<b>CodyZen AI</b></span></span>
+              <span class="powered"><i class="live"></i><span>Powered by<b>Ilma AI</b></span></span>
               <div class="glass g1"><i></i><i></i><i></i></div>
               <div class="glass g2"><i></i><i></i><i></i></div>
               <img src="assets/hero.webp" alt="" class="hero-img" width="1100" height="513">
@@ -108,12 +108,12 @@
           <div class="mode-cards">
             <a class="mode-card" href="#/chat" data-link>
               <span class="mode-ic chat" id="modeIcChat"></span>
-              <span class="mode-txt"><b>CodyZen Chat</b><small>Chat with advanced AI</small></span>
+              <span class="mode-txt"><b>Ilma Chat</b><small>Chat with advanced AI</small></span>
               <span class="go" data-icon="arrow"></span>
             </a>
             <a class="mode-card" href="#/code" data-link>
               <span class="mode-ic code" id="modeIcCode"></span>
-              <span class="mode-txt"><b>CodyZen Code</b><small>Build &amp; develop projects</small></span>
+              <span class="mode-txt"><b>Ilma Code</b><small>Build &amp; develop projects</small></span>
               <span class="go" data-icon="arrow"></span>
             </a>
           </div>
@@ -159,7 +159,7 @@
             </div>
             <div class="model-picker">
               <button class="model-btn" id="modelBtn" type="button" aria-haspopup="listbox" aria-expanded="false">
-                <span data-icon="sparkle"></span><span id="modelName">CodyZen</span><span data-icon="chevronDown"></span>
+                <span data-icon="sparkle"></span><span id="modelName">Ilma AI</span><span data-icon="chevronDown"></span>
               </button>
               <div class="popover model-menu" id="modelMenu" role="listbox" hidden></div>
             </div>
@@ -174,18 +174,22 @@
             </div>
           </div>
 
+          <div class="composer-tools" role="group" aria-label="Answer options">
+            <button type="button" class="tool" id="webBtn" aria-pressed="false" title="Search the web and cite sources">🌐 Web</button>
+            <button type="button" class="tool" id="thinkBtn" aria-pressed="false" title="Think step by step before answering">🧠 Think</button>
+          </div>
           <form class="composer" id="composer">
-            <textarea id="input" rows="1" placeholder="Message CodyZen…" aria-label="Message"></textarea>
+            <textarea id="input" rows="1" placeholder="Message Ilma AI…" aria-label="Message"></textarea>
             <button class="send" id="sendBtn" type="submit" aria-label="Send"></button>
           </form>
-          <p class="hint">CodyZen can make mistakes. Check important code before you use it.</p>
+          <p class="hint">Ilma AI can make mistakes. Check important code before you use it.</p>
         </div>
       </section>
 
       <!-- ================= Projects ================= -->
       <section class="view view-page" id="view-projects" hidden>
         <div class="page-head">
-          <div><h1>Projects</h1><p>Everything you built in CodyZen Code.</p></div>
+          <div><h1>Projects</h1><p>Everything you built in Ilma Code.</p></div>
           <a class="btn btn-primary" href="#/code" data-link><span data-icon="plus"></span>New project</a>
         </div>
         <div class="project-grid" id="projectGrid"></div>
@@ -209,7 +213,7 @@
 
       <!-- ================= Settings ================= -->
       <section class="view view-page" id="view-settings" hidden>
-        <div class="page-head"><div><h1>Settings</h1><p>Make CodyZen yours.</p></div></div>
+        <div class="page-head"><div><h1>Settings</h1><p>Make Ilma AI yours.</p></div></div>
         <div class="settings">
           <article class="card set-block">
             <h2>Profile</h2>
@@ -246,11 +250,11 @@
             <h2>Help &amp; About</h2>
             <ul class="help">
               <li><b>Chat</b> — learn, ask anything, or build a small game and press <b>Run</b> to play it.</li>
-              <li><b>Code</b> — describe a project; CodyZen writes every file. Use <b>Run project</b> or <b>Download ZIP</b>.</li>
+              <li><b>Code</b> — describe a project; Ilma AI writes every file. Use <b>Run project</b> or <b>Download ZIP</b>.</li>
               <li>Press <kbd>Ctrl</kbd> + <kbd>K</kbd> to search your chats from anywhere.</li>
-              <li>CodyZen runs on your own server with open-source models. No outside AI API is used.</li>
+              <li>Ilma AI runs on your own server with open-source models. No outside AI API is used.</li>
             </ul>
-            <p class="ver">CodyZen AI · web v0.3</p>
+            <p class="ver">Ilma AI · web v0.3</p>
           </article>
         </div>
       </section>

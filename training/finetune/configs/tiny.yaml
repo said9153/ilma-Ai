@@ -1,0 +1,57 @@
+# test-এর জন্য ছোট config: নকল ডেটা, ছোট সংখ্যা
+name: tiny
+base_model: tiny-random
+work_dir: ../../.tiny_run
+system_prompt: You are Ilma Spark in Ilma Code mode.
+datasets:
+  - name: fake
+    hf_id: fake/fake
+    split: train
+    license: mit
+    format: instruction
+    fields: {instruction: q, response: a}
+eval_sets: []
+mix:
+  cap_share: 0.5
+  min_examples: 3
+  max_repeat: 2
+  val_fraction: 0.2
+sft:
+  lora_r: 4
+  lora_alpha: 8
+  batch_size: 2
+  grad_accum: 1
+  max_length: 256
+  max_steps: 3
+  eval_steps: 2
+  save_steps: 2
+  logging_steps: 1
+  bf16: false
+bangla:
+  share: 0.5
+  review_samples: 2
+sandbox:
+  backend: local
+  timeout_s: 5
+  workers: 2
+problems:
+  model: tiny-random
+  engine: hf
+  languages: [javascript]
+  per_language: 2
+sample:
+  engine: hf
+  n: 2
+  max_tokens: 16
+dpo:
+  max_steps: 2
+  bf16: false
+  batch_size: 1
+  grad_accum: 1
+  max_length: 256
+eval:
+  engine: hf
+  max_tokens: 16
+  gate: {min_problems: 1, min_loss_rows: 1}
+export:
+  create: false

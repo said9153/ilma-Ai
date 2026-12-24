@@ -1,5 +1,5 @@
-import 'package:codyzen_app/api.dart';
-import 'package:codyzen_app/store.dart';
+import 'package:ilma_ai/api.dart';
+import 'package:ilma_ai/store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

@@ -1,0 +1,15 @@
+# Ilma AI-র নিজের web search (SearXNG) — শুধু server container এটা ব্যবহার করে, বাইরে খোলা না।
+# গোপন key এখানে না: docker-compose SEARXNG_SECRET env দিয়ে দেয়।
+use_default_settings: true
+
+general:
+  instance_name: ilma-search
+
+search:
+  safe_search: 0
+  formats: [html, json]   # Ilma server JSON চায়
+
+server:
+  limiter: false          # শুধু ভেতরের ব্যবহার, তাই rate limit লাগে না
+  image_proxy: false
+  public_instance: false

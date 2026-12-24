@@ -1,4 +1,4 @@
-// CodyZen — হোম স্ক্রিন (APK-এর ডিজাইন অনুযায়ী)
+// Ilma AI — হোম স্ক্রিন (APK-এর ডিজাইন অনুযায়ী)
 // ওপরে মেনু আর Free, মাঝে 3D লোগো, "Ask anything" বার, Chat/Code কার্ড,
 // মডেলের সারি আর সাম্প্রতিক কাজ।
 
@@ -38,7 +38,7 @@ class HomeScreen extends StatelessWidget {
                   Expanded(
                     child: _ModeCard(
                       image: 'assets/chat3d.webp',
-                      title: 'CodyZen Chat',
+                      title: 'Ilma Chat',
                       subtitle: 'Chat, Learn, Explore',
                       action: 'Start Chat',
                       colors: const [Color(0xFF4C1D95), Color(0xFF1E0B4B)],
@@ -50,7 +50,7 @@ class HomeScreen extends StatelessWidget {
                   Expanded(
                     child: _ModeCard(
                       image: 'assets/code3d.webp',
-                      title: 'CodyZen Code',
+                      title: 'Ilma Code',
                       subtitle: 'Build, Code, Create',
                       action: 'Start Coding',
                       colors: const [Color(0xFF0B3A8C), Color(0xFF07163F)],
@@ -270,8 +270,8 @@ class _Brand extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text('Cody', style: title.copyWith(color: c.text)),
-            GradientText('Zen', gradient: c.zenGrad, style: title),
+            Text('Ilma ', style: title.copyWith(color: c.text)),
+            GradientText('AI', gradient: c.zenGrad, style: title),
           ],
         ),
         const SizedBox(height: 6),
@@ -710,7 +710,7 @@ class _Models extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
               child: Text(
-                'Connecting to the CodyZen server…',
+                'Connecting to the Ilma AI server…',
                 style: TextStyle(color: c.muted),
               ),
             )
@@ -1007,7 +1007,7 @@ class ActivityCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${built ? 'Edited' : 'Active'} ${timeAgo(chat.updatedAt)} • ${isCode ? 'CodyZen Code' : 'CodyZen Chat'}',
+                  '${built ? 'Edited' : 'Active'} ${timeAgo(chat.updatedAt)} • ${isCode ? 'Ilma Code' : 'Ilma Chat'}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 12.5, color: c.muted),

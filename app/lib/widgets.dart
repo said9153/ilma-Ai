@@ -1,4 +1,4 @@
-// CodyZen — বারবার ব্যবহার হওয়া উইজেট: কার্ড, গ্রেডিয়েন্ট বোতাম, চকচকে আইকন, মুকুট, ব্যাজ।
+// Ilma AI — বারবার ব্যবহার হওয়া উইজেট: কার্ড, গ্রেডিয়েন্ট বোতাম, চকচকে আইকন, মুকুট, ব্যাজ।
 
 import 'dart:math' as math;
 
@@ -327,7 +327,7 @@ class GradientText extends StatelessWidget {
   );
 }
 
-/// ব্র্যান্ড: 3D লোগো + "CodyZen AI"
+/// ব্র্যান্ড: 3D লোগো + "Ilma AI"
 class BrandMark extends StatelessWidget {
   const BrandMark({super.key, this.size = 36});
 
@@ -342,7 +342,7 @@ class BrandMark extends StatelessWidget {
         Image.asset('assets/logo.webp', width: size, height: size),
         const SizedBox(width: 6),
         Text(
-          'Cody',
+          'Ilma ',
           style: TextStyle(
             fontSize: size * 0.58,
             fontWeight: FontWeight.w800,
@@ -351,7 +351,7 @@ class BrandMark extends StatelessWidget {
           ),
         ),
         GradientText(
-          'Zen',
+          'AI',
           gradient: c.zenGrad,
           style: TextStyle(
             fontSize: size * 0.58,
